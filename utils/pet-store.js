@@ -4,13 +4,15 @@
 var STORAGE_KEY = 'pet_game_v1'
 var HOUR = 60 * 60 * 1000
 var DAY = 24 * HOUR
+var TRAVEL_DURATION = 2 * HOUR
+var TRAVEL_LIMIT = 2
 var MINOR_LINE = 50
 var MAJOR_LINE = 20
 var PLAY_LIMIT = 3
 var PLAY_COOLDOWN = 15 * 60 * 1000
 
-// 每日基础配额：完成任务会额外增加投喂/洗澡次数
-var BASE_QUOTA = { feed: 3, bath: 3 }
+// 每日基础配额：默认为 0，投喂/洗澡次数只能靠完成任务获得，每天 0 点清零
+var BASE_QUOTA = { feed: 0, bath: 0 }
 
 // 每日固定结算（每满 24 小时一次）：饥饿 -10、干净 -10，成长 +20
 var DAILY_HUNGER_COST = 10
@@ -25,6 +27,14 @@ var BUILTIN_TASKS = [
   { id: 'builtin_math', name: '数学打卡', reward: 'feed', builtin: true },
   { id: 'builtin_pinyin', name: '拼音打卡', reward: 'bath', builtin: true },
   { id: 'builtin_reading', name: '阅读打卡', reward: 'feed', builtin: true }
+]
+
+// 旅行礼物：发夹戴头上，青蛙在地面，蝴蝶/蜻蜓在天上
+var TRAVEL_GIFTS = [
+  { id: 'clip', name: '小发夹', image: '/assets/travel/clip.png', zone: 'head' },
+  { id: 'frog', name: '小青蛙', image: '/assets/travel/frog.png', zone: 'ground' },
+  { id: 'butterfly', name: '小蝴蝶', image: '/assets/travel/butterfly.png', zone: 'sky' },
+  { id: 'dragonfly', name: '小蜻蜓', image: '/assets/travel/dragonfly.png', zone: 'sky' }
 ]
 
 var TYPES = {
@@ -127,11 +137,24 @@ function sync(pet, now) {
     pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
     changed = true
   }
+  // 旅行每天限 2 次，用独立的 travelDate 判断，跨天重置
+  if (typeof pet.travelDate !== 'string' || pet.travelDate !== today) {
+    pet.travelDate = today
+    pet.travelCount = 0
+    changed = true
+  }
+  if (typeof pet.travelCount !== 'number') pet.travelCount = 0
 
   if (pet.traveling && time >= pet.travelEndAt) {
     pet.traveling = false
     pet.travelEndAt = 0
-    addLog(pet, '旅行结束，开开心心回家啦', time)
+    // 每次旅行回家随机带回一个礼物
+    var gift = giftForReturn(pet)
+    if (gift) {
+      addLog(pet, '旅行回来啦，还带回了一个' + gift.name + '！', time)
+    } else {
+      addLog(pet, '旅行结束，开开心心回家啦', time)
+    }
     changed = true
   }
 
@@ -180,6 +203,13 @@ function sync(pet, now) {
   }
 
   if (pet.dead) {
+    // 死亡状态以 dead 标记为准，condition 必须跟着归一，
+    // 否则旧存档里残留的 minor/major 会让 UI 误判成“还能照顾”
+    if (pet.condition !== 'dead' || pet.sick) {
+      pet.condition = 'dead'
+      pet.sick = false
+      changed = true
+    }
     if (changed) save(pet)
     return pet
   }
@@ -227,6 +257,9 @@ function create(name, type) {
     deadAt: 0,
     traveling: false,
     travelEndAt: 0,
+    travelDate: null,
+    travelCount: 0,
+    gifts: [],
     createdAt: now,
     lastDailyAt: now,
     lastTickAt: now,
@@ -247,6 +280,7 @@ function create(name, type) {
   addLog(pet, '来到了你的小屋，啵～', now)
   pet.taskRecord = { date: todayKey(now), done: {} }
   pet.quotaDate = todayKey(now)
+  pet.travelDate = todayKey(now)
   return save(pet)
 }
 
@@ -282,14 +316,14 @@ function applyAction(action) {
   if (action === 'feed') {
     // 投喂次数用完，需要先完成任务赚次数
     if (!pet.quota || pet.quota.feed <= 0) {
-      return { ok: false, message: '今天的投喂次数用完啦，完成任务可以再赚一次' }
+      return { ok: false, message: '投喂次数不足，先完成「今日任务」赚次数' }
     }
     pet.hunger = clamp(pet.hunger + 25, 0, 100)
     pet.quota.feed -= 1
     message = '吃饱啦，饥饿 +25（今日投喂剩 ' + pet.quota.feed + ' 次）'
   } else if (action === 'bath') {
     if (!pet.quota || pet.quota.bath <= 0) {
-      return { ok: false, message: '今天的洗澡次数用完啦，完成任务可以再赚一次' }
+      return { ok: false, message: '洗澡次数不足，先完成「今日任务」赚次数' }
     }
     pet.clean = clamp(pet.clean + 25, 0, 100)
     pet.quota.bath -= 1
@@ -322,8 +356,8 @@ function applyAction(action) {
   return { ok: true, message: message }
 }
 
-// 出门旅行：离家 1 小时，期间所有照顾功能禁用；
-// 饥饿/干净各 -25，成长 +5。
+// 出门旅行：离家 2 小时，期间所有照顾功能禁用；
+// 饥饿/干净各 -25，成长 +5；每天最多 2 次。
 function startTravel() {
   var now = Date.now()
   var pet = read()
@@ -339,21 +373,99 @@ function startTravel() {
   if (getCondition(pet) === 'major') {
     return { ok: false, message: '大病中，只能先吃药' }
   }
+  if (travelRemaining(pet) <= 0) {
+    return { ok: false, message: '今天的旅行次数用完了，明天再来吧' }
+  }
 
+  pet.travelCount = (pet.travelCount || 0) + 1
   pet.traveling = true
-  pet.travelEndAt = now + HOUR
+  pet.travelEndAt = now + TRAVEL_DURATION
   pet.hunger = clamp(pet.hunger - 25, 0, 100)
   pet.clean = clamp(pet.clean - 25, 0, 100)
   pet.growth = clamp(pet.growth + 5, 0, 100000)
-  addLog(pet, '出门旅行啦，1 小时后回来，成长 +5', now)
+  addLog(pet, '出门旅行啦，2 小时后回来，成长 +5（今日第 ' + pet.travelCount + ' 次）', now)
   sync(pet, now)
   save(pet)
-  return { ok: true, message: '旅行开始！1 小时后回家，成长 +5' }
+  var left = travelRemaining(pet)
+  return { ok: true, message: '旅行开始！2 小时后回家，成长 +5（今日还剩 ' + left + ' 次）' }
 }
 
 function remainingMinutes(pet) {
   if (!pet || !pet.traveling) return 0
   return Math.max(1, Math.ceil((pet.travelEndAt - Date.now()) / 60000))
+}
+
+/** 今日剩余旅行次数 */
+function travelRemaining(pet) {
+  if (!pet) return TRAVEL_LIMIT
+  var used = typeof pet.travelCount === 'number' ? pet.travelCount : 0
+  return Math.max(0, TRAVEL_LIMIT - used)
+}
+
+/** 从礼物池里随机挑一个（不含 head 区，发夹由独立逻辑处理以避免重复戴多个） */
+function pickGift() {
+  var idx = Math.floor(Math.random() * TRAVEL_GIFTS.length)
+  return TRAVEL_GIFTS[idx]
+}
+
+/**
+ * 旅行回家时结算礼物：
+ * - 发夹(clip)只能戴一个：已有则换成别的，没有则戴上
+ * - 青蛙/蝴蝶/蜻蜓：追加到场景，并分配一个不与已有礼物重叠的位置
+ */
+function giftForReturn(pet) {
+  if (!pet.gifts) pet.gifts = []
+  var seen = {}
+  for (var i = 0; i < pet.gifts.length; i++) seen[pet.gifts[i].id] = true
+
+  var cands = []
+  for (var j = 0; j < TRAVEL_GIFTS.length; j++) {
+    var g = TRAVEL_GIFTS[j]
+    if (g.zone === 'head') {
+      // 发夹只允许一个
+      if (!seen[g.id]) cands.push(g)
+    } else {
+      cands.push(g)
+    }
+  }
+  if (!cands.length) {
+    // 发夹已经有了、其余也可能重复，就随机给一个可重复的小动物
+    cands = TRAVEL_GIFTS.filter(function (g) { return g.zone !== 'head' })
+  }
+  if (!cands.length) return null
+
+  var pick = cands[Math.floor(Math.random() * cands.length)]
+  if (pick.zone === 'head') {
+    pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: 'head' })
+  } else {
+    var pos = giftPosition(pick, pet.gifts, pick.zone)
+    pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: pick.zone, x: pos.x, y: pos.y })
+  }
+  return pick
+}
+
+/**
+ * 给小动物分配一个不重叠的位置。
+ * 位置用百分比（相对宠物区容器），地面动物压在底部、天上动物悬在上半区。
+ * 简单策略：生成候选坐标，逐一与已有礼物的坐标做距离检查，太近就换。
+ */
+function giftPosition(gift, existing, zone) {
+  var tries = 0
+  while (tries < 40) {
+    tries++
+    var x = zone === 'ground' ? 8 + Math.random() * 84 : 5 + Math.random() * 90
+    var y = zone === 'ground' ? 62 + Math.random() * 26 : 18 + Math.random() * 40
+    var overlap = false
+    for (var i = 0; i < existing.length; i++) {
+      var e = existing[i]
+      if (typeof e.x !== 'number') continue
+      var dx = Math.abs(e.x - x)
+      var dy = Math.abs(e.y - y)
+      if (dx < 28 && dy < 28) { overlap = true; break }
+    }
+    if (!overlap) return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
+  }
+  return { x: zone === 'ground' ? 30 : 40, y: zone === 'ground' ? 70 : 30 }
 }
 
 function playCooldownMinutes(pet) {
@@ -514,6 +626,7 @@ module.exports = {
   applyAction: applyAction,
   startTravel: startTravel,
   remainingMinutes: remainingMinutes,
+  travelRemaining: travelRemaining,
   playCooldownMinutes: playCooldownMinutes,
   playRemaining: playRemaining,
   computeHealth: computeHealth,
@@ -522,6 +635,7 @@ module.exports = {
   addTask: addTask,
   removeTask: removeTask,
   getQuota: getQuota,
+  travelRemainingCount: travelRemaining,
   reset: reset,
   typeInfo: typeInfo
 }

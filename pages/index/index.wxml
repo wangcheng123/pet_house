@@ -21,7 +21,7 @@
       </view>
 
       <button class="primary-btn" hover-class="primary-btn-hover" bindtap="onCreate">创造萌宠</button>
-      <view class="create-hint">每天饥饿和干净会各减 {{rule.hunger}} 点，健康归零它就会离开</view>
+      <view class="create-hint">每天饥饿和干净会各减 {{rule.hunger}} 点，健康归零它就会离开。投喂/洗澡次数要先做任务才能获得</view>
     </view>
 
     <!-- 萌宠主页 -->
@@ -36,6 +36,12 @@
         </view>
 
         <view class="pet-photo-wrap" bindtap="onPetTap">
+          <!-- 旅行带回来的小动物：散布在宠物周围，位置随机不重叠 -->
+          <view wx:for="{{giftAnimals}}" wx:key="index" class="gift-animal gift-animal-{{item.zone}}" style="left:{{item.x}}%;top:{{item.y}}%;">
+            <image class="gift-animal-img" src="{{item.image}}" mode="aspectFit"></image>
+          </view>
+          <!-- 发夹：戴在宠物头顶 -->
+          <image wx:if="{{giftClips.length > 0}}" class="gift-clip" src="{{giftClips[0].image}}" mode="aspectFit"></image>
           <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
           <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
           <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
@@ -163,10 +169,11 @@
             <text wx:if="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
             <text wx:else class="action-desc">各 -5 · 还可玩 {{playRemaining}} 次</text>
           </view>
-          <view class="action-item travel-item {{pet.traveling ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
+          <view class="action-item travel-item {{pet.traveling || travelLeft <= 0 ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
             <view class="action-icon purple"><image src="{{icon.bag}}" mode="aspectFit"></image></view>
             <text class="action-name">出去旅行</text>
-            <text class="action-desc">1 小时 · 各 -25 · 成长 +5</text>
+            <text wx:if="{{travelLeft > 0}}" class="action-desc">成长 +5 · 剩 {{travelLeft}} 次</text>
+            <text wx:else class="action-desc action-desc-off">今日次数用完</text>
           </view>
         </block>
       </view>
@@ -178,6 +185,7 @@
         </view>
         <view class="travel-text">所有照顾功能暂时禁用，预计 {{travelMinutes}} 分钟后回家。</view>
         <view class="travel-text">旅行消耗饥饿和干净各 25 点，并增加 5 点成长值。</view>
+        <view class="travel-text">回家时可能会带回一个小礼物哦～</view>
       </view>
 
       <view class="card growth-card">
@@ -196,7 +204,7 @@
           <text class="task-quota-text">剩余次数</text>
           <text class="task-quota-chip">投喂 {{quota.feed}}</text>
           <text class="task-quota-chip">洗澡 {{quota.bath}}</text>
-          <text class="task-quota-tip">完成任务赚次数 · 每天 0 点清零</text>
+          <text class="task-quota-tip">次数只能靠做任务获得 · 每天 0 点清零</text>
         </view>
         <view class="task-list">
           <view wx:for="{{tasks}}" wx:key="id" class="task-row">

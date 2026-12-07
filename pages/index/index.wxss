@@ -190,6 +190,54 @@ page {
   transform-origin: center center;
 }
 
+/* 旅行带回的小动物：绝对定位散布，位置由数据层算好再下发，避免重叠 */
+.gift-animal {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: gift-float 3.6s ease-in-out infinite;
+}
+
+.gift-animal-img {
+  width: 64rpx;
+  height: 64rpx;
+  display: block;
+}
+
+.gift-animal-ground {
+  animation-name: gift-hop;
+  animation-duration: 2.4s;
+}
+
+.gift-animal-sky {
+  animation-name: gift-float;
+  animation-duration: 3.6s;
+}
+
+/* 发夹：戴在宠物头顶正上方 */
+.gift-clip {
+  position: absolute;
+  top: -2rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 64rpx;
+  height: 64rpx;
+  z-index: 4;
+  pointer-events: none;
+}
+
+@keyframes gift-float {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -14rpx; }
+}
+
+@keyframes gift-hop {
+  0%, 100% { margin-top: 0; }
+  30% { margin-top: -18rpx; }
+  60% { margin-top: 0; }
+}
+
 .pet-gif {
   /* 与 .pet-photo 互斥渲染，需留在文档流内撑起容器高度 */
   position: relative;

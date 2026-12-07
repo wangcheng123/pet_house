@@ -45,11 +45,14 @@
 
     <view class="card">
       <view class="section-title inner">小提示</view>
-      <view class="rule-line">· 旅行期间不能投喂、洗澡、逗玩，1 小时后自动回家</view>
+      <view class="rule-line">· 旅行期间不能投喂、洗澡、逗玩，2 小时后自动回家，每天最多 2 次</view>
+      <view class="rule-line">· 旅行回家会随机带回礼物：发夹戴头上，青蛙、蝴蝶、蜻蜓会陪你玩</view>
+      <view class="rule-line">· 投喂/洗澡次数默认为 0，只能靠完成任务获得，每天 0 点清零</view>
       <view class="rule-line">· 逗玩很费精力，别一口气玩完，注意冷却时间</view>
       <view class="rule-line">· 健康掉到 50 以下是小病，20 以下是大病，归零就会永远离开</view>
       <view class="rule-line">· 点主页「听它说话」，可以听到萌宠的专属招呼语音</view>
       <view class="rule-line">· 点一下萌宠本体，它会开心地回应你</view>
+      <view class="rule-line">· 它生病时再摸摸，会小声向你求助，记得快点照顾它</view>
       <view class="rule-line">· 完成「今日任务」里的照顾动作，萌宠会夸你一句</view>
     </view>
 

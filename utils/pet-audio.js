@@ -22,6 +22,12 @@ var SCENES = {
     cat: '/assets/audio/cat_task.mp3',
     dog: '/assets/audio/dog_task.mp3'
   },
+  // 生病求助（抚摸生病中的萌宠时）
+  sick: {
+    rabbit: '/assets/audio/rabbit_sick.mp3',
+    cat: '/assets/audio/cat_sick.mp3',
+    dog: '/assets/audio/dog_sick.mp3'
+  },
   // 招呼语音（点击「听它说话」）
   hello: {
     rabbit: '/assets/audio/rabbit_hello.mp3',
@@ -82,7 +88,7 @@ function playSrc(src, callback) {
 
 /**
  * 播放指定场景的语音。
- * @param {string} scene welcome / touch / task / hello
+ * @param {string} scene welcome / touch / task / sick / hello
  * @param {string} type 宠物类型 cat / dog / rabbit
  * @param {function} callback 播放结束回调
  */

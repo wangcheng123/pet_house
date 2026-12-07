@@ -36,6 +36,8 @@ var ANIM = {
   play: { cls: 'anim-spin', icon: ICON.ball, text: '转圈圈' },
   travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' },
   pet: { cls: 'anim-pulse', icon: ICON.heart, text: '嘿嘿～' },
+  // 生病时摸它：不给「嘿嘿」这种开心气泡，换成求助
+  sick: { cls: 'anim-pulse', icon: ICON.pain, text: '帮帮我…' },
   task: { cls: 'anim-jump', icon: ICON.star, text: '你真棒！' }
 }
 
@@ -105,6 +107,10 @@ Page({
     taskIcon: '',
     tasks: [],
     quota: { feed: 0, bath: 0 },
+    gifts: [],
+    giftClips: [],
+    giftAnimals: [],
+    travelLeft: 2,
     // 健康归零后进入死亡态：界面灰暗、所有操作禁用
     dead: false,
     rule: {
@@ -294,6 +300,10 @@ Page({
       playRemaining: store.playRemaining(pet),
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
+      gifts: pet.gifts || [],
+      giftClips: (pet.gifts || []).filter(function (g) { return g.zone === 'head' }),
+      giftAnimals: (pet.gifts || []).filter(function (g) { return g.zone !== 'head' }),
+      travelLeft: store.travelRemaining(pet),
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
@@ -579,16 +589,21 @@ Page({
     var pet = this.data.pet
     if (!pet) return
     var that = this
+    // 生病时摸它，说的是求助而不是撒娇——同一处抚摸，两种回应
+    var sick = pet.condition !== 'healthy'
+    var scene = sick ? 'sick' : 'touch'
+    var icon = sick ? ICON.pain : ICON.heart
     // 连点时打断上一句，避免语音叠着播
-    petAudio.play('touch', pet.type, function () {
+    petAudio.play(scene, pet.type, function () {
       that.setData({ tapIcon: '' })
     })
-    this.setData({ tapIcon: ICON.heart })
+    this.setData({ tapIcon: icon })
     if (this.tapTimer) clearTimeout(this.tapTimer)
     this.tapTimer = setTimeout(function () {
       that.setData({ tapIcon: '' })
-    }, 1600)
-    this.playAnim(ANIM.pet)
+    }, sick ? 3000 : 1600)
+    // 生病时不弹「嘿嘿～」的开心气泡，换成求助气泡
+    this.playAnim(sick ? ANIM.sick : ANIM.pet)
   },
 
   /**
