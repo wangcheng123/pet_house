@@ -29,9 +29,9 @@ var BUILTIN_TASKS = [
   { id: 'builtin_reading', name: '阅读打卡', reward: 'feed', builtin: true }
 ]
 
-// 旅行礼物：发夹戴头上，青蛙在地面，蝴蝶/蜻蜓在天上
+// 旅行礼物：发夹和青蛙在地面，蝴蝶/蜻蜓在天上
 var TRAVEL_GIFTS = [
-  { id: 'clip', name: '小发夹', image: '/assets/travel/clip.png', zone: 'head' },
+  { id: 'clip', name: '小发夹', image: '/assets/travel/clip.png', zone: 'ground' },
   { id: 'frog', name: '小青蛙', image: '/assets/travel/frog.png', zone: 'ground' },
   { id: 'butterfly', name: '小蝴蝶', image: '/assets/travel/butterfly.png', zone: 'sky' },
   { id: 'dragonfly', name: '小蜻蜓', image: '/assets/travel/dragonfly.png', zone: 'sky' }
@@ -49,7 +49,18 @@ function clamp(value, min, max) {
 
 function read() {
   try {
-    return wx.getStorageSync(STORAGE_KEY) || null
+    var pet = wx.getStorageSync(STORAGE_KEY) || null
+    if (pet && Array.isArray(pet.gifts)) {
+      // 旧存档地面礼物可能还在半空，夹回地毯带（约 80%–90%）
+      for (var i = 0; i < pet.gifts.length; i++) {
+        var g = pet.gifts[i]
+        if (!g || typeof g.x !== 'number' || typeof g.y !== 'number') continue
+        if (g.zone === 'ground' && (g.y < 78 || g.y > 92)) {
+          g.y = Math.round((80 + Math.random() * 8) * 10) / 10
+        }
+      }
+    }
+    return pet
   } catch (error) {
     return null
   }
@@ -144,6 +155,16 @@ function sync(pet, now) {
     changed = true
   }
   if (typeof pet.travelCount !== 'number') pet.travelCount = 0
+  // 礼物也在每天凌晨清零，用独立的 giftDate 判断
+  if (pet.giftDate !== today) {
+    if (pet.gifts && pet.gifts.length) {
+      pet.gifts = []
+      changed = true
+    }
+    pet.giftDate = today
+    changed = true
+  }
+  if (!pet.gifts) pet.gifts = []
 
   if (pet.traveling && time >= pet.travelEndAt) {
     pet.traveling = false
@@ -260,6 +281,7 @@ function create(name, type) {
     travelDate: null,
     travelCount: 0,
     gifts: [],
+    giftDate: null,
     createdAt: now,
     lastDailyAt: now,
     lastTickAt: now,
@@ -281,6 +303,7 @@ function create(name, type) {
   pet.taskRecord = { date: todayKey(now), done: {} }
   pet.quotaDate = todayKey(now)
   pet.travelDate = todayKey(now)
+  pet.giftDate = todayKey(now)
   return save(pet)
 }
 
@@ -410,62 +433,40 @@ function pickGift() {
 
 /**
  * 旅行回家时结算礼物：
- * - 发夹(clip)只能戴一个：已有则换成别的，没有则戴上
- * - 青蛙/蝴蝶/蜻蜓：追加到场景，并分配一个不与已有礼物重叠的位置
+ * 随机挑一个，发夹/青蛙落地面，蝴蝶/蜻蜓飞天上，都分配不重叠的位置。
  */
 function giftForReturn(pet) {
   if (!pet.gifts) pet.gifts = []
-  var seen = {}
-  for (var i = 0; i < pet.gifts.length; i++) seen[pet.gifts[i].id] = true
-
-  var cands = []
-  for (var j = 0; j < TRAVEL_GIFTS.length; j++) {
-    var g = TRAVEL_GIFTS[j]
-    if (g.zone === 'head') {
-      // 发夹只允许一个
-      if (!seen[g.id]) cands.push(g)
-    } else {
-      cands.push(g)
-    }
-  }
-  if (!cands.length) {
-    // 发夹已经有了、其余也可能重复，就随机给一个可重复的小动物
-    cands = TRAVEL_GIFTS.filter(function (g) { return g.zone !== 'head' })
-  }
-  if (!cands.length) return null
-
-  var pick = cands[Math.floor(Math.random() * cands.length)]
-  if (pick.zone === 'head') {
-    pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: 'head' })
-  } else {
-    var pos = giftPosition(pick, pet.gifts, pick.zone)
-    pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: pick.zone, x: pos.x, y: pos.y })
-  }
+  var pick = TRAVEL_GIFTS[Math.floor(Math.random() * TRAVEL_GIFTS.length)]
+  var pos = giftPosition(pick, pet.gifts, pick.zone)
+  pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: pick.zone, x: pos.x, y: pos.y })
   return pick
 }
 
 /**
  * 给小动物分配一个不重叠的位置。
- * 位置用百分比（相对宠物区容器），地面动物压在底部、天上动物悬在上半区。
+ * 位置用百分比（相对宠物区容器）：地面礼物压在地毯带上（约 78%–90%），天上动物悬在上半区。
  * 简单策略：生成候选坐标，逐一与已有礼物的坐标做距离检查，太近就换。
  */
 function giftPosition(gift, existing, zone) {
   var tries = 0
+  // 地毯中心约在容器底部，地面礼物固定贴地毯，不飞到半空
+  var isGround = zone === 'ground'
   while (tries < 40) {
     tries++
-    var x = zone === 'ground' ? 8 + Math.random() * 84 : 5 + Math.random() * 90
-    var y = zone === 'ground' ? 62 + Math.random() * 26 : 18 + Math.random() * 40
+    var x = isGround ? 12 + Math.random() * 76 : 5 + Math.random() * 90
+    var y = isGround ? 80 + Math.random() * 10 : 18 + Math.random() * 40
     var overlap = false
     for (var i = 0; i < existing.length; i++) {
       var e = existing[i]
       if (typeof e.x !== 'number') continue
       var dx = Math.abs(e.x - x)
       var dy = Math.abs(e.y - y)
-      if (dx < 28 && dy < 28) { overlap = true; break }
+      if (dx < 28 && dy < (isGround ? 12 : 28)) { overlap = true; break }
     }
     if (!overlap) return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
   }
-  return { x: zone === 'ground' ? 30 : 40, y: zone === 'ground' ? 70 : 30 }
+  return { x: isGround ? 30 : 40, y: isGround ? 85 : 30 }
 }
 
 function playCooldownMinutes(pet) {
@@ -610,6 +611,21 @@ function getQuota(pet) {
   return pet.quota
 }
 
+/** 【调试用】给当前宠物一次性塞满全部 4 个礼物，用于查看真实摆放效果。 */
+function debugFillGifts() {
+  var pet = read()
+  if (!pet) return { ok: false, message: '还没有萌宠' }
+  pet.gifts = []
+  for (var i = 0; i < TRAVEL_GIFTS.length; i++) {
+    var g = TRAVEL_GIFTS[i]
+    var pos = giftPosition(g, pet.gifts, g.zone)
+    pet.gifts.push({ id: g.id, name: g.name, image: g.image, zone: g.zone, x: pos.x, y: pos.y })
+  }
+  pet.giftDate = todayKey(Date.now())
+  save(pet)
+  return { ok: true, message: '已放入全部礼物' }
+}
+
 function typeInfo(type) {
   return TYPES[type] || TYPES.cat
 }
@@ -636,6 +652,7 @@ module.exports = {
   removeTask: removeTask,
   getQuota: getQuota,
   travelRemainingCount: travelRemaining,
+  debugFillGifts: debugFillGifts,
   reset: reset,
   typeInfo: typeInfo
 }

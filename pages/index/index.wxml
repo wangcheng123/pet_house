@@ -27,28 +27,25 @@
     <!-- 萌宠主页 -->
     <block wx:else>
       <view class="card hero-card">
-        <view class="hero-top">
-          <view class="stage-tag">{{stageName}} · Lv.{{pet.stage}}</view>
-          <view class="mood-tag {{pet.condition !== 'healthy' ? 'sick' : ''}}">
-            <image class="mood-icon" src="{{moodIcon}}" mode="aspectFit"></image>
-            <text>{{moodText}}</text>
-          </view>
-        </view>
-
         <view class="pet-photo-wrap" bindtap="onPetTap">
-          <!-- 旅行带回来的小动物：散布在宠物周围，位置随机不重叠 -->
-          <view wx:for="{{giftAnimals}}" wx:key="index" class="gift-animal gift-animal-{{item.zone}}" style="left:{{item.x}}%;top:{{item.y}}%;">
+          <!-- 小屋舞台背景：纯背景，宠物与气泡叠在上层 -->
+          <image class="stage-bg" src="/assets/bg/home-stage.png" mode="scaleToFill"></image>
+          <!-- 状态角标叠在背景上 -->
+          <view class="hero-top">
+            <view class="stage-tag">{{stageName}} · Lv.{{pet.stage}}</view>
+            <view class="mood-tag {{pet.condition !== 'healthy' ? 'sick' : ''}}">
+              <image class="mood-icon" src="{{moodIcon}}" mode="aspectFit"></image>
+              <text>{{moodText}}</text>
+            </view>
+          </view>
+          <!-- 旅行带回来的礼物：发夹/青蛙落地上，蝴蝶/蜻蜓飞天上，位置随机不重叠 -->
+          <view wx:for="{{giftAnimals}}" wx:key="index" class="gift-animal gift-animal-{{item.zone}} {{item.id === 'clip' ? 'gift-clip-ground' : ''}}" style="left:{{item.x}}%;top:{{item.y}}%;">
             <image class="gift-animal-img" src="{{item.image}}" mode="aspectFit"></image>
           </view>
-          <!-- 发夹：戴在宠物头顶 -->
-          <image wx:if="{{giftClips.length > 0}}" class="gift-clip" src="{{giftClips[0].image}}" mode="aspectFit"></image>
           <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
           <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
           <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
           <view wx:if="{{playTalk}}" class="talk-bubble">{{playTalk}}</view>
-          <view wx:if="{{welcomeIcon}}" class="voice-bubble voice-bubble-welcome">
-            <image class="voice-bubble-icon" src="{{welcomeIcon}}" mode="aspectFit"></image>
-          </view>
           <view wx:if="{{tapIcon}}" class="voice-bubble voice-bubble-tap">
             <image class="voice-bubble-icon" src="{{tapIcon}}" mode="aspectFit"></image>
           </view>
@@ -221,7 +218,7 @@
               </view>
               <view class="task-right">
                 <view wx:if="{{!item.done}}" class="task-do-btn" data-id="{{item.id}}" catchtap="onTaskComplete">
-                  <text>完成</text>
+                  <text>打卡</text>
                 </view>
                 <view wx:else class="task-done-badge">
                   <text class="task-done-check">✓</text>
@@ -237,7 +234,7 @@
           <image class="task-add-icon" src="{{icon.party}}" mode="aspectFit"></image>
           <text>新增任务</text>
         </view>
-        <view class="task-hint">左滑任务可删除 · 完成任务后萌宠会夸你一句</view>
+        <view class="task-hint">左滑任务可删除 · 点「打卡」需从相册选一张图，传成功才算完成</view>
       </view>
 
       <!-- 新增任务面板 -->

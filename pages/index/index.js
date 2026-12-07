@@ -102,13 +102,11 @@ Page({
     animClass: '',
     animIcon: '',
     animText: '',
-    welcomeIcon: '',
     tapIcon: '',
     taskIcon: '',
     tasks: [],
     quota: { feed: 0, bath: 0 },
     gifts: [],
-    giftClips: [],
     giftAnimals: [],
     travelLeft: 2,
     // 健康归零后进入死亡态：界面灰暗、所有操作禁用
@@ -125,9 +123,6 @@ Page({
 
   onLoad: function () {
     this.refresh()
-    // 打开小程序时的欢迎语，只在首次进入页面播一次。
-    // 不能放 onShow，否则从后台切回或从分包页返回都会重复播。
-    this.playWelcome()
   },
 
   onShow: function () {
@@ -194,13 +189,26 @@ Page({
 
   showPlayEffect: function () {
     var that = this
+    var pet = this.data.pet
     if (this.playEffectTimer) clearTimeout(this.playEffectTimer)
     this.setData({ playEffect: false, playGif: false, playTalk: '' })
+
+    // 逗玩语音包：三句随机轮换（猫/兔共用猫声音色，狗用狗声音色）
+    var line = ''
+    if (pet && !pet.dead) {
+      var played = petAudio.playPlay(pet.type, function () {
+        // 音频结束后若气泡还在，交给定时器收掉即可
+      })
+      line = played && played.text ? played.text : this.pickPlayTalk()
+    } else {
+      line = this.pickPlayTalk()
+    }
+
     setTimeout(function () {
-      that.setData({ playEffect: true, playGif: true, playTalk: that.pickPlayTalk() })
+      that.setData({ playEffect: true, playGif: true, playTalk: line })
       that.playEffectTimer = setTimeout(function () {
         that.setData({ playEffect: false, playGif: false, playTalk: '' })
-      }, 1200)
+      }, 2200)
     }, 20)
   },
 
@@ -277,7 +285,8 @@ Page({
     }
     var stateAnimClass = condition === 'major' ? 'state-major' : (condition === 'minor' ? 'state-minor' : '')
     var stageIndex = Math.min(pet.stage - 1, STAGE_NAMES.length - 1)
-    var size = Math.min(300, 220 + (pet.stage - 1) * 16)
+    // 舞台更大：幼年就足够醒目，成长继续加大
+    var size = Math.min(380, 300 + (pet.stage - 1) * 20)
 
     this.setData({
       pet: viewPet,
@@ -301,8 +310,7 @@ Page({
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
       gifts: pet.gifts || [],
-      giftClips: (pet.gifts || []).filter(function (g) { return g.zone === 'head' }),
-      giftAnimals: (pet.gifts || []).filter(function (g) { return g.zone !== 'head' }),
+      giftAnimals: pet.gifts || [],
       travelLeft: store.travelRemaining(pet),
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
@@ -392,8 +400,9 @@ Page({
   },
 
   /**
-   * 点击任务右侧的「完成」按钮：标记完成、发放投喂/洗澡次数，
-   * 并播奖励语音 + 开心表情。
+   * 点击任务右侧的「传图完成」：先打开相册选一张图，
+   * 选图成功后才标记完成、发放投喂/洗澡次数，并播奖励语音。
+   * 取消选图或失败则不记完成。
    */
   onTaskComplete: function (event) {
     if (this.blockIfDead()) return
@@ -401,15 +410,61 @@ Page({
     var pet = this.data.pet
     if (!pet || !id) return
     if (this.swipeMoved) return
+    // 同一任务上传中，避免连点重复拉起相册
+    if (this._uploadingTaskId) return
 
-    var result = store.completeTask(pet, id)
-    if (!result.ok) {
-      wx.showToast({ title: result.message, icon: 'none' })
+    var that = this
+    this._uploadingTaskId = id
+    var settle = function () {
+      that._uploadingTaskId = ''
+    }
+
+    // 相册选图（只要图片）；选成功后才算完成任务
+    var chooseOk = function (res) {
+      var files = (res && (res.tempFiles || res.tempFilePaths)) || []
+      var hasImage = files.length > 0
+      settle()
+      if (!hasImage) {
+        wx.showToast({ title: '没有选到图片', icon: 'none' })
+        return
+      }
+      var result = store.completeTask(pet, id)
+      if (!result.ok) {
+        wx.showToast({ title: result.message, icon: 'none' })
+        return
+      }
+      wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
+      that.onTaskDone()
+      that.refresh()
+    }
+
+    var chooseFail = function (err) {
+      settle()
+      // 用户取消不提示；其它失败给一句说明
+      if (err && (err.errMsg || '').indexOf('cancel') !== -1) return
+      wx.showToast({ title: '打开相册失败', icon: 'none' })
+    }
+
+    if (wx.chooseMedia) {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['album'],
+        success: chooseOk,
+        fail: chooseFail
+      })
       return
     }
-    wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
-    this.onTaskDone()
-    this.refresh()
+
+    // 低版本回退
+    wx.chooseImage({
+      count: 1,
+      sourceType: ['album'],
+      success: function (res) {
+        chooseOk({ tempFilePaths: res.tempFilePaths || [] })
+      },
+      fail: chooseFail
+    })
   },
 
   /**
@@ -424,7 +479,7 @@ Page({
     if (this.swipeMoved) return
 
     // 点整行不直接完成任务，只切换删除按钮的展开状态。
-    // 完成任务请点右侧的「完成」按钮，避免误触。
+    // 完成任务请点右侧的「传图完成」，需先从相册传图，避免误触。
     var offset = this.getSwipeX(id)
     this.setTaskSwipe(id, offset < 0 ? 0 : -96)
   },
@@ -568,20 +623,6 @@ Page({
   },
 
   /**
-   * 播放欢迎语（打开小程序时）。
-   * 有萌宠才播；语音结束后恢复宠物原本的表情气泡。
-   */
-  playWelcome: function () {
-    var pet = this.data.pet
-    if (!pet || pet.dead) return
-    var that = this
-    petAudio.play('welcome', pet.type, function () {
-      that.setData({ welcomeIcon: '' })
-    })
-    this.setData({ welcomeIcon: ICON.happy })
-  },
-
-  /**
    * 点击宠物：播「摸摸小脑袋」语音，并给一个轻轻晃动的反馈动画。
    */
   onPetTap: function () {
@@ -656,7 +697,7 @@ Page({
           that.setData({
             newName: '', newType: 'cat',
             animClass: '', animIcon: '', animText: '',
-            welcomeIcon: '', tapIcon: '', taskIcon: ''
+            tapIcon: '', taskIcon: ''
           })
           that.refresh()
         }

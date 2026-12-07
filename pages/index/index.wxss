@@ -132,17 +132,25 @@ page {
   line-height: 1.6;
 }
 
-/* 主页顶部 */
+/* 主页顶部：舞台顶到卡片上沿，下方内容仍用左右 padding */
 .hero-card {
   position: relative;
-  padding: 28rpx 32rpx 36rpx;
+  padding: 0 32rpx 36rpx;
+  overflow: hidden;
 }
 
+/* 状态角标：叠在舞台背景顶部 */
 .hero-top {
+  position: absolute;
+  top: 24rpx;
+  left: 24rpx;
+  right: 24rpx;
+  z-index: 6;
   display: flex;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
+  pointer-events: none;
 }
 
 .stage-tag {
@@ -179,24 +187,52 @@ page {
 .pet-photo-wrap {
   display: flex;
   justify-content: center;
-  align-items: center;
-  margin-top: 12rpx;
-  margin-bottom: 8rpx;
+  align-items: flex-end;
+  margin-top: 0;
+  margin-bottom: 24rpx;
+  /* 抵消 .hero-card 左右 padding，舞台铺满整卡宽度 */
+  margin-left: -32rpx;
+  margin-right: -32rpx;
+  width: auto;
   position: relative;
+  min-height: 560rpx;
+  /* 直角，无倒角 */
+  border-radius: 0;
+  overflow: hidden;
+  background: #FFF0E8;
+  /* 脚踩地毯：留出底部空隙，避免悬空 */
+  padding-bottom: 56rpx;
+  box-sizing: border-box;
 }
 
-.pet-photo {
-  display: block;
+/* 小屋舞台背景：铺满舞台容器，无倒角 */
+.stage-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  border-radius: 0;
+  pointer-events: none;
+  /* 轻微放大盖住边缘，避免露底色 */
+  transform: scale(1.06);
   transform-origin: center center;
 }
 
-/* 旅行带回的小动物：绝对定位散布，位置由数据层算好再下发，避免重叠 */
+.pet-photo {
+  position: relative;
+  z-index: 2;
+  display: block;
+  transform-origin: center bottom;
+}
+
+/* 旅行带回的礼物：位置由数据层算好再下发，避免重叠 */
 .gift-animal {
   position: absolute;
   z-index: 3;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  animation: gift-float 3.6s ease-in-out infinite;
 }
 
 .gift-animal-img {
@@ -205,26 +241,29 @@ page {
   display: block;
 }
 
+/* 地面礼物（青蛙）：贴地毯，轻轻上下浮动，不左右甩 */
 .gift-animal-ground {
-  animation-name: gift-hop;
-  animation-duration: 2.4s;
+  animation: gift-hop 2.4s ease-in-out infinite;
 }
 
+/* 天上礼物（蝴蝶/蜻蜓）：轻轻浮动 */
 .gift-animal-sky {
-  animation-name: gift-float;
-  animation-duration: 3.6s;
+  animation: gift-float 3.6s ease-in-out infinite;
 }
 
-/* 发夹：戴在宠物头顶正上方 */
-.gift-clip {
-  position: absolute;
-  top: -2rpx;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 64rpx;
-  height: 64rpx;
-  z-index: 4;
-  pointer-events: none;
+/* 发夹落在地上：横向长条，比方形小动物更宽更矮；静止不摇摆 */
+.gift-clip-ground {
+  animation: none;
+}
+
+.gift-clip-ground .gift-animal-img {
+  width: 84rpx;
+  height: 56rpx;
+}
+
+@keyframes gift-sway {
+  0%, 100% { margin-left: 0; }
+  50% { margin-left: 6rpx; }
 }
 
 @keyframes gift-float {
@@ -234,8 +273,7 @@ page {
 
 @keyframes gift-hop {
   0%, 100% { margin-top: 0; }
-  30% { margin-top: -18rpx; }
-  60% { margin-top: 0; }
+  50% { margin-top: -12rpx; }
 }
 
 .pet-gif {
@@ -243,7 +281,7 @@ page {
   position: relative;
   display: block;
   margin: 0 auto;
-  z-index: 1;
+  z-index: 2;
 }
 
 .pet-photo.unwell {
@@ -335,6 +373,7 @@ page {
   width: 100%;
   height: 100%;
   pointer-events: none;
+  z-index: 5;
 }
 
 .particle {
@@ -383,6 +422,7 @@ page {
   width: 100%;
   height: 100%;
   pointer-events: none;
+  z-index: 5;
 }
 
 .dirt {
@@ -423,7 +463,8 @@ page {
 /* 逗玩语言气泡：浮在宠物右上角的圆润小气泡 */
 .talk-bubble {
   position: absolute;
-  top: 8rpx;
+  /* 让开顶部 hero-top 角标 */
+  top: 96rpx;
   right: 0;
   max-width: 360rpx;
   padding: 16rpx 22rpx;
@@ -484,19 +525,14 @@ page {
   height: 46rpx;
 }
 
-/* 三个气泡错开摆放，避免同时出现时叠在一起 */
-.voice-bubble-welcome {
-  top: 16rpx;
-  right: 24rpx;
-}
-
+/* 两个气泡错开摆放，避免同时出现时叠在一起；均让开顶部角标 */
 .voice-bubble-tap {
-  top: 130rpx;
+  top: 200rpx;
   right: 4rpx;
 }
 
 .voice-bubble-task {
-  top: 40rpx;
+  top: 100rpx;
   left: 24rpx;
 }
 
@@ -510,7 +546,7 @@ page {
 
 .action-bubble {
   position: absolute;
-  top: 12rpx;
+  top: 96rpx;
   left: 50%;
   transform: translateX(-50%);
   background: #FFFFFF;
@@ -599,6 +635,7 @@ page {
   display: flex;
   flex-direction: row;
   align-items: center;
+  z-index: 5;
 }
 
 .travel-badge-icon {
@@ -612,6 +649,7 @@ page {
 .hero-links {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   justify-content: center;
   margin-top: 20rpx;
 }
@@ -623,7 +661,7 @@ page {
   background: #FFF6EE;
   border-radius: 26rpx;
   padding: 12rpx 18rpx;
-  margin: 0 6rpx;
+  margin: 6rpx;
   font-size: 21rpx;
   font-weight: 700;
   color: #A9846B;
