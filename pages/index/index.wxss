@@ -372,6 +372,94 @@ page {
   50% { opacity: 1; transform: translateY(-12rpx); }
 }
 
+/* 逗玩语言气泡：浮在宠物右上角的圆润小气泡 */
+.talk-bubble {
+  position: absolute;
+  top: 8rpx;
+  right: 0;
+  max-width: 360rpx;
+  padding: 16rpx 22rpx;
+  background: linear-gradient(150deg, #FFF9F5 0%, #FFFFFF 55%);
+  color: #E0785C;
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  border: 3rpx solid #FBE0D4;
+  border-radius: 34rpx;
+  box-shadow: 0 10rpx 24rpx rgba(230, 150, 120, 0.20);
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: 20% 100%;
+  animation: talk-pop 1.2s ease-out both;
+}
+
+/* 小尾巴：指向宠物 */
+.talk-bubble::after {
+  content: '';
+  position: absolute;
+  left: 38rpx;
+  bottom: -8rpx;
+  width: 20rpx;
+  height: 20rpx;
+  background: #FFFFFF;
+  border-radius: 4rpx;
+  transform: rotate(45deg);
+}
+
+@keyframes talk-pop {
+  0% { opacity: 0; transform: translateY(20rpx) scale(0.7); }
+  18% { opacity: 1; transform: translateY(0) scale(1.06); }
+  30% { transform: scale(1); }
+  80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translateY(-18rpx) scale(0.96); }
+}
+
+/* 语音反馈气泡：欢迎 / 摸头 / 任务完成 */
+.voice-bubble {
+  position: absolute;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 10rpx 24rpx rgba(230, 150, 120, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 7;
+  pointer-events: none;
+  animation: voice-pop 1.6s ease-out both;
+}
+
+.voice-bubble-icon {
+  width: 46rpx;
+  height: 46rpx;
+}
+
+/* 三个气泡错开摆放，避免同时出现时叠在一起 */
+.voice-bubble-welcome {
+  top: 16rpx;
+  right: 24rpx;
+}
+
+.voice-bubble-tap {
+  top: 130rpx;
+  right: 4rpx;
+}
+
+.voice-bubble-task {
+  top: 40rpx;
+  left: 24rpx;
+}
+
+@keyframes voice-pop {
+  0% { opacity: 0; transform: scale(0.5); }
+  20% { opacity: 1; transform: scale(1.12); }
+  34% { transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.88); }
+}
+
 .action-bubble {
   position: absolute;
   top: 12rpx;
@@ -652,9 +740,12 @@ page {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  /* 给浮在按钮上方的次数气泡留出空间 */
+  padding-top: 14rpx;
 }
 
 .action-item {
+  position: relative;
   width: 30%;
   margin: 1.5%;
   background: #FFFFFF;
@@ -666,6 +757,45 @@ page {
 
 .action-item.disabled {
   opacity: 0.45;
+}
+
+/* 剩余次数气泡：浮在投喂/洗澡按钮上方 */
+.action-quota-bubble {
+  position: absolute;
+  top: -18rpx;
+  right: 12rpx;
+  min-width: 56rpx;
+  height: 44rpx;
+  padding: 0 12rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(150deg, #FFC9AE 0%, #F5A98F 100%);
+  border: 3rpx solid #FFFFFF;
+  box-shadow: 0 6rpx 14rpx rgba(230, 150, 120, 0.32);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+
+.action-quota-bubble.empty {
+  background: #D8CCC4;
+  box-shadow: 0 4rpx 10rpx rgba(140, 113, 97, 0.22);
+}
+
+.action-quota-num {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1;
+}
+
+.action-quota-unit {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  margin-left: 2rpx;
+  line-height: 1;
 }
 
 .action-icon {
@@ -766,6 +896,360 @@ page {
   margin-top: 14rpx;
 }
 
+/* 今日任务 */
+.task-card {
+  padding: 20rpx 24rpx;
+}
+
+.task-list {
+  margin-top: 6rpx;
+}
+
+/* 任务行容器：左滑时露出右侧删除按钮 */
+.task-row {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 2rpx solid #F7EFE8;
+}
+
+.task-row:last-child {
+  border-bottom: none;
+}
+
+/* 删除按钮固定在行右侧，任务内容滑动时露出。
+   层级必须低于 .task-item：内容在滑动前要盖住删除按钮，
+   滑动后才从右侧露出来。反过来写会导致删除按钮一直压在内容上。 */
+.task-delete {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 96px;
+  background: #F08080;
+  color: #FFFFFF;
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 16rpx 16rpx 0;
+  z-index: 1;
+}
+
+.task-item {
+  position: relative;
+  z-index: 2;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 18rpx 0;
+  transition: transform 0.18s ease-out;
+}
+
+.task-item:last-child {
+  border-bottom: none;
+}
+
+/* 顶部剩余次数条 */
+.task-quota-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8rpx;
+}
+
+.task-quota-text {
+  font-size: 22rpx;
+  color: #A49185;
+  margin-right: 12rpx;
+}
+
+.task-quota-chip {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #C08A5E;
+  background: #FFF6EE;
+  border-radius: 14rpx;
+  padding: 5rpx 14rpx;
+  margin-right: 10rpx;
+}
+
+.task-quota-tip {
+  font-size: 21rpx;
+  color: #B09E92;
+}
+
+/* 任务状态标记 */
+.task-todo-flag {
+  font-size: 20rpx;
+  color: #C0A08A;
+  margin-top: 6rpx;
+}
+
+/* 新增任务按钮 */
+.task-add-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14rpx;
+  height: 76rpx;
+  border-radius: 20rpx;
+  border: 3rpx dashed #F0C9AC;
+  background: #FFFAF5;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #D8845B;
+}
+
+.task-add-icon {
+  width: 30rpx;
+  height: 30rpx;
+  margin-right: 10rpx;
+}
+
+.task-empty {
+  font-size: 24rpx;
+  color: #B09E92;
+  text-align: center;
+  padding: 30rpx 0;
+}
+
+/* 新增任务面板 */
+.task-panel-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(60, 45, 35, 0.45);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 60rpx;
+}
+
+.task-panel {
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 28rpx;
+  padding: 36rpx 32rpx 28rpx;
+}
+
+.task-panel-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #4A3B32;
+  margin-bottom: 24rpx;
+  text-align: center;
+}
+
+.task-panel-input {
+  height: 88rpx;
+  background: #FFF6EE;
+  border-radius: 18rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  color: #4A3B32;
+}
+
+.task-panel-label {
+  font-size: 24rpx;
+  color: #A49185;
+  margin: 26rpx 0 14rpx;
+}
+
+.task-reward-picker {
+  display: flex;
+  flex-direction: row;
+}
+
+.task-reward-option {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 88rpx;
+  border-radius: 18rpx;
+  background: #FFF6EE;
+  border: 3rpx solid transparent;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #A9846B;
+  margin-right: 16rpx;
+}
+
+.task-reward-option:last-child {
+  margin-right: 0;
+}
+
+.task-reward-option.active {
+  background: #FFEDE4;
+  border-color: #F5A98F;
+  color: #D8845B;
+}
+
+.task-reward-icon {
+  width: 36rpx;
+  height: 36rpx;
+  margin-right: 10rpx;
+}
+
+.task-panel-actions {
+  display: flex;
+  flex-direction: row;
+  margin-top: 34rpx;
+}
+
+.task-panel-btn {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 44rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  margin: 0 8rpx;
+}
+
+.task-panel-btn.cancel {
+  background: #F4EDE7;
+  color: #8C7161;
+}
+
+.task-panel-btn.confirm {
+  background: #F5A98F;
+  color: #FFFFFF;
+}
+
+/* 动作按钮的次数用完提示 */
+.action-desc-off {
+  color: #C45555;
+}
+
+.task-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 24rpx;
+  background: #FFF4EC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 18rpx;
+}
+
+.task-icon-img {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.task-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-name {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #4A3B32;
+}
+
+.task-desc {
+  font-size: 22rpx;
+  color: #A49185;
+  margin-top: 4rpx;
+}
+
+.task-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+
+.task-reward {
+  font-size: 21rpx;
+  color: #C08A5E;
+  background: #FFF6EE;
+  border-radius: 14rpx;
+  padding: 4rpx 12rpx;
+  margin-top: 8rpx;
+}
+
+/* 任务右侧的完成按钮 */
+.task-do-btn {
+  min-width: 96rpx;
+  height: 56rpx;
+  padding: 0 22rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(150deg, #FFC9AE 0%, #F5A98F 100%);
+  box-shadow: 0 6rpx 14rpx rgba(230, 150, 120, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+/* 已完成状态徽章 */
+.task-done-badge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 56rpx;
+  padding: 0 18rpx;
+  border-radius: 28rpx;
+  background: #EAF7EE;
+}
+
+.task-done-check {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #5B9A78;
+  margin-right: 6rpx;
+}
+
+.task-done-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #5B9A78;
+}
+
+.task-done-flag {
+  font-size: 20rpx;
+  color: #5B9A78;
+  margin-top: 6rpx;
+}
+
+.task-item.done .task-name {
+  color: #9C8B7E;
+}
+
+.task-item.done .task-icon {
+  background: #EAF7EE;
+}
+
+.task-item.disabled {
+  opacity: 0.45;
+}
+
+.task-hint {
+  font-size: 21rpx;
+  color: #B09E92;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid #F7EFE8;
+}
+
 /* 动态 */
 .log-card {
   padding: 16rpx 28rpx;
@@ -812,4 +1296,68 @@ page {
   text-align: center;
   line-height: 1.7;
   margin-top: 20rpx;
+}
+
+/* ===== 死亡态：健康归零后整页灰暗，照顾/任务按钮全部失效 ===== */
+.dead-mode {
+  filter: grayscale(1) brightness(0.94);
+}
+
+/* 所有照顾与任务相关按钮不再响应点击，只能重新领养 */
+.dead-mode .action-item,
+.dead-mode .task-row,
+.dead-mode .task-do-btn,
+.dead-mode .task-add-btn,
+.dead-mode .play-effect {
+  pointer-events: none;
+}
+
+.dead-mode .action-item,
+.dead-mode .task-do-btn,
+.dead-mode .task-add-btn {
+  opacity: 0.45;
+}
+
+/* 离开提示卡片：放在灰暗区域之外，用深色强调 */
+.dead-card {
+  margin-top: 28rpx;
+  padding: 34rpx 30rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(160deg, #6F6259 0%, #4E443E 100%);
+  box-shadow: 0 14rpx 30rpx rgba(80, 60, 50, 0.24);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.dead-icon {
+  width: 76rpx;
+  height: 76rpx;
+  opacity: 0.9;
+  margin-bottom: 12rpx;
+}
+
+.dead-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.dead-text {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #E7DED7;
+}
+
+/* 死亡态下的领养按钮换成暖色，强调这是唯一可用的操作 */
+.reset-btn-dead {
+  background: #F08080;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.reset-btn-dead.reset-btn-hover {
+  background: #E06B6B;
 }

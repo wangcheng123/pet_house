@@ -2,7 +2,7 @@
 <navigation-bar title="萌宠小屋" back="{{false}}" color="#4A3B32" background="#FFF6EE"></navigation-bar>
 
 <scroll-view class="scrollarea" scroll-y type="list">
-  <view class="page">
+  <view class="page {{dead ? 'dead-mode' : ''}}">
 
     <!-- 创建萌宠 -->
     <view wx:if="{{!pet}}" class="card create-card">
@@ -21,7 +21,7 @@
       </view>
 
       <button class="primary-btn" hover-class="primary-btn-hover" bindtap="onCreate">创造萌宠</button>
-      <view class="create-hint">每小时饥饿和干净会各减 25 点，记得常回来看看它</view>
+      <view class="create-hint">每天饥饿和干净会各减 {{rule.hunger}} 点，健康归零它就会离开</view>
     </view>
 
     <!-- 萌宠主页 -->
@@ -35,10 +35,20 @@
           </view>
         </view>
 
-        <view class="pet-photo-wrap">
+        <view class="pet-photo-wrap" bindtap="onPetTap">
           <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
           <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
           <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
+          <view wx:if="{{playTalk}}" class="talk-bubble">{{playTalk}}</view>
+          <view wx:if="{{welcomeIcon}}" class="voice-bubble voice-bubble-welcome">
+            <image class="voice-bubble-icon" src="{{welcomeIcon}}" mode="aspectFit"></image>
+          </view>
+          <view wx:if="{{tapIcon}}" class="voice-bubble voice-bubble-tap">
+            <image class="voice-bubble-icon" src="{{tapIcon}}" mode="aspectFit"></image>
+          </view>
+          <view wx:if="{{taskIcon}}" class="voice-bubble voice-bubble-task">
+            <image class="voice-bubble-icon" src="{{taskIcon}}" mode="aspectFit"></image>
+          </view>
           <view wx:if="{{emotionIcon}}" class="emotion-bubble {{pet.condition}}">
             <image class="emotion-img" src="{{emotionIcon}}" mode="aspectFit"></image>
           </view>
@@ -95,11 +105,11 @@
 
       <view wx:if="{{pet.condition === 'major'}}" class="sick-banner major">
         <image class="banner-icon" src="{{icon.pain}}" mode="aspectFit"></image>
-        <text>{{pet.name}} 大病了！只能先吃药，其他照顾功能已隐藏</text>
+        <text>{{pet.name}} 大病了（健康低于 20）！只能先吃药，其他照顾功能已隐藏</text>
       </view>
       <view wx:elif="{{pet.condition === 'minor'}}" class="sick-banner minor">
         <image class="banner-icon" src="{{icon.sad}}" mode="aspectFit"></image>
-        <text>{{pet.name}} 有点小病（某一项低于 50），投喂或洗澡帮它恢复</text>
+        <text>{{pet.name}} 有点小病（健康低于 50），投喂或洗澡帮它恢复</text>
       </view>
 
       <view wx:if="{{warnings.length > 0}}" class="warning-box">
@@ -129,15 +139,23 @@
           </view>
         </block>
         <block wx:else>
-          <view class="action-item {{pet.traveling ? 'disabled' : ''}}" data-action="feed" bindtap="handleAction">
+          <view class="action-item {{pet.traveling || quota.feed <= 0 ? 'disabled' : ''}}" data-action="feed" bindtap="handleAction">
+            <view class="action-quota-bubble {{quota.feed <= 0 ? 'empty' : ''}}">
+              <text class="action-quota-num">{{quota.feed}}</text>
+              <text class="action-quota-unit">次</text>
+            </view>
             <view class="action-icon peach"><image src="{{icon.food}}" mode="aspectFit"></image></view>
             <text class="action-name">投喂</text>
-            <text class="action-desc">饥饿 +25 · 撒娇</text>
+            <text class="action-desc">饥饿 +25</text>
           </view>
-          <view class="action-item {{pet.traveling ? 'disabled' : ''}}" data-action="bath" bindtap="handleAction">
+          <view class="action-item {{pet.traveling || quota.bath <= 0 ? 'disabled' : ''}}" data-action="bath" bindtap="handleAction">
+            <view class="action-quota-bubble {{quota.bath <= 0 ? 'empty' : ''}}">
+              <text class="action-quota-num">{{quota.bath}}</text>
+              <text class="action-quota-unit">次</text>
+            </view>
             <view class="action-icon blue"><image src="{{icon.soap}}" mode="aspectFit"></image></view>
             <text class="action-name">洗澡</text>
-            <text class="action-desc">干净 +25 · 抖抖毛</text>
+            <text class="action-desc">干净 +25</text>
           </view>
           <view class="action-item {{pet.traveling || playCooldown > 0 ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
             <view class="action-icon yellow"><image src="{{icon.ball}}" mode="aspectFit"></image></view>
@@ -169,7 +187,72 @@
           <text class="growth-unit">/ 100 长大一点</text>
         </view>
         <view class="bar-bg tall"><view class="bar-fill green" style="width:{{growthProgress}}%"></view></view>
-        <view class="growth-hint">每天 +1，旅行 +5；当前阶段：{{stageName}}</view>
+        <view class="growth-hint">每天 +{{rule.growth}}，旅行 +5；当前阶段：{{stageName}}</view>
+      </view>
+
+      <view class="card task-card">
+        <view class="section-title inner">今日任务</view>
+        <view class="task-quota-bar">
+          <text class="task-quota-text">剩余次数</text>
+          <text class="task-quota-chip">投喂 {{quota.feed}}</text>
+          <text class="task-quota-chip">洗澡 {{quota.bath}}</text>
+          <text class="task-quota-tip">完成任务赚次数 · 每天 0 点清零</text>
+        </view>
+        <view class="task-list">
+          <view wx:for="{{tasks}}" wx:key="id" class="task-row">
+            <view class="task-delete" data-id="{{item.id}}" catchtap="onDeleteTask">删除</view>
+            <view class="task-item {{item.done ? 'done' : ''}}" style="transform: translateX({{item.swipeX || 0}}px);"
+                  data-id="{{item.id}}" bindtap="onTaskTap"
+                  bindtouchstart="onTaskTouchStart" bindtouchmove="onTaskTouchMove" bindtouchend="onTaskTouchEnd">
+              <view class="task-icon">
+                <image class="task-icon-img" src="{{item.icon}}" mode="aspectFit"></image>
+              </view>
+              <view class="task-info">
+                <text class="task-name">{{item.name}}</text>
+                <text class="task-desc">{{item.desc}}</text>
+              </view>
+              <view class="task-right">
+                <view wx:if="{{!item.done}}" class="task-do-btn" data-id="{{item.id}}" catchtap="onTaskComplete">
+                  <text>完成</text>
+                </view>
+                <view wx:else class="task-done-badge">
+                  <text class="task-done-check">✓</text>
+                  <text class="task-done-text">已完成 {{item.count}}</text>
+                </view>
+                <text class="task-reward">+{{item.rewardName}}一次</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{tasks.length === 0}}" class="task-empty">还没有任务，点下面加一个吧</view>
+        <view class="task-add-btn" bindtap="onAddTask">
+          <image class="task-add-icon" src="{{icon.party}}" mode="aspectFit"></image>
+          <text>新增任务</text>
+        </view>
+        <view class="task-hint">左滑任务可删除 · 完成任务后萌宠会夸你一句</view>
+      </view>
+
+      <!-- 新增任务面板 -->
+      <view wx:if="{{showTaskPanel}}" class="task-panel-mask" bindtap="onCloseTaskPanel">
+        <view class="task-panel" catchtap="onCloseTaskPanel">
+          <view class="task-panel-title">新增任务</view>
+          <input class="task-panel-input" type="text" maxlength="12" placeholder="任务名称，如：练字打卡" value="{{newTaskName}}" bindinput="onTaskNameInput" focus="{{showTaskPanel}}" />
+          <view class="task-panel-label">奖励类型</view>
+          <view class="task-reward-picker">
+            <view class="task-reward-option {{newTaskReward === 'feed' ? 'active' : ''}}" data-reward="feed" bindtap="onTaskRewardPick">
+              <image class="task-reward-icon" src="{{icon.food}}" mode="aspectFit"></image>
+              <text>投喂一次</text>
+            </view>
+            <view class="task-reward-option {{newTaskReward === 'bath' ? 'active' : ''}}" data-reward="bath" bindtap="onTaskRewardPick">
+              <image class="task-reward-icon" src="{{icon.soap}}" mode="aspectFit"></image>
+              <text>洗澡一次</text>
+            </view>
+          </view>
+          <view class="task-panel-actions">
+            <view class="task-panel-btn cancel" bindtap="onCloseTaskPanel">取消</view>
+            <view class="task-panel-btn confirm" bindtap="onConfirmAddTask">确定添加</view>
+          </view>
+        </view>
       </view>
 
       <view class="section-title">最近动态</view>
@@ -180,8 +263,15 @@
         </view>
       </view>
 
-      <button class="reset-btn" hover-class="reset-btn-hover" bindtap="onReset">重新领养</button>
-      <view class="footnote">规则：每小时饥饿/干净 -25、健康 -2；逗玩可 3 次，用完冷却 15 分钟</view>
+      <!-- 死亡态提示：只能重新领养 -->
+      <view wx:if="{{dead}}" class="dead-card">
+        <image class="dead-icon" src="{{icon.sad}}" mode="aspectFit"></image>
+        <view class="dead-title">{{pet.name}} 离开了…</view>
+        <view class="dead-text">健康值归零，它已经去了远方。所有照顾和任务功能都已关闭，只能重新领养一只新的萌宠。</view>
+      </view>
+
+      <button class="reset-btn {{dead ? 'reset-btn-dead' : ''}}" hover-class="reset-btn-hover" bindtap="onReset">{{dead ? '重新领养一只新萌宠' : '重新领养'}}</button>
+      <view class="footnote">规则：每天饥饿/干净各 -{{rule.hunger}}、成长 +{{rule.growth}}；健康 = 100 - 0.5×(100-饥饿) - 0.5×(100-干净)，健康归零即离开</view>
     </block>
 
   </view>

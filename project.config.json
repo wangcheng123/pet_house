@@ -23,6 +23,10 @@
       },
       {
         "type": "folder",
+        "value": ".git"
+      },
+      {
+        "type": "folder",
         "value": "node_modules"
       },
       {

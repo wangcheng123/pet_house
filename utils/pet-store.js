@@ -9,6 +9,24 @@ var MAJOR_LINE = 20
 var PLAY_LIMIT = 3
 var PLAY_COOLDOWN = 15 * 60 * 1000
 
+// 每日基础配额：完成任务会额外增加投喂/洗澡次数
+var BASE_QUOTA = { feed: 3, bath: 3 }
+
+// 每日固定结算（每满 24 小时一次）：饥饿 -10、干净 -10，成长 +20
+var DAILY_HUNGER_COST = 10
+var DAILY_CLEAN_COST = 10
+var DAILY_GROWTH = 20
+// 健康权重：健康与饥饿、干净成反比（缺口越大健康越低），任一归零健康即归零
+var HEALTH_HUNGER_WEIGHT = 0.5
+var HEALTH_CLEAN_WEIGHT = 0.5
+
+// 内置任务：数学打卡(+投喂)、拼音打卡(+洗澡)、阅读打卡(+投喂)
+var BUILTIN_TASKS = [
+  { id: 'builtin_math', name: '数学打卡', reward: 'feed', builtin: true },
+  { id: 'builtin_pinyin', name: '拼音打卡', reward: 'bath', builtin: true },
+  { id: 'builtin_reading', name: '阅读打卡', reward: 'feed', builtin: true }
+]
+
 var TYPES = {
   cat: { name: '猫咪', image: '/assets/pets/cat.png', desc: '软乎乎的小橘猫' },
   dog: { name: '小狗', image: '/assets/pets/dog.png', desc: '爱摇尾巴的小奶狗' },
@@ -43,17 +61,33 @@ function addLog(pet, text, now) {
   if (pet.logs.length > 20) pet.logs = pet.logs.slice(0, 20)
 }
 
-// 50 以下小病，20 以下大病；大病才出现吃药入口
+/**
+ * 健康值算法（健康与饥饿、干净成反比）：
+ *   健康 = 100 - 0.5 × (100 - 饥饿) - 0.5 × (100 - 干净)
+ * 等价于 0.5 × 饥饿 + 0.5 × 干净：两项全满健康 100，两项归零健康也归零（死亡）。
+ */
+function computeHealth(pet) {
+  if (!pet) return 0
+  var hunger = clamp(typeof pet.hunger === 'number' ? pet.hunger : 0, 0, 100)
+  var clean = clamp(typeof pet.clean === 'number' ? pet.clean : 0, 0, 100)
+  var health = 100 - HEALTH_HUNGER_WEIGHT * (100 - hunger) - HEALTH_CLEAN_WEIGHT * (100 - clean)
+  return clamp(Math.round(health), 0, 100)
+}
+
+// 50 以下小病，20 以下大病，健康 0 死亡；大病才出现吃药入口
 function getCondition(pet) {
   if (!pet) return 'healthy'
-  if (pet.hunger < MAJOR_LINE || pet.clean < MAJOR_LINE || pet.health < MAJOR_LINE) return 'major'
-  if (pet.hunger < MINOR_LINE || pet.clean < MINOR_LINE || pet.health < MINOR_LINE) return 'minor'
+  if (pet.dead) return 'dead'
+  var health = typeof pet.health === 'number' ? pet.health : computeHealth(pet)
+  if (health <= 0) return 'dead'
+  if (health < MAJOR_LINE) return 'major'
+  if (health < MINOR_LINE) return 'minor'
   return 'healthy'
 }
 
 // 按真实流逝时间结算：
-// 每小时饥饿/干净 -25；小病时健康 -1/小时，大病时 -2/小时；
-// 每 24 小时成长 +1；满 100 成长升一个阶段。
+// 每满 24 小时固定扣 10 点饥饿、10 点干净，成长 +20（不再按小时衰减）；
+// 健康值始终由饥饿/干净派生，健康归零即死亡；满 100 成长升一个阶段。
 function sync(pet, now) {
   if (!pet) return null
   var time = now || Date.now()
@@ -69,6 +103,31 @@ function sync(pet, now) {
     changed = true
   }
 
+  // 跨天重置：任务完成记录清空
+  var today = todayKey(time)
+  if (!pet.taskRecord || pet.taskRecord.date !== today) {
+    pet.taskRecord = { date: today, done: {} }
+    changed = true
+  }
+  // 每天凌晨清零：任务是当天奖励，投喂/洗澡次数回到基础配额，不跨天累积。
+  // 用独立的 quotaDate 判断，避免 taskRecord 被别处改写日期后漏掉清零。
+  if (pet.quotaDate !== today) {
+    pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
+    pet.quotaDate = today
+    changed = true
+  }
+  // 兼容旧数据：没有任务列表时补上内置任务
+  if (!pet.taskList || !Array.isArray(pet.taskList)) {
+    pet.taskList = BUILTIN_TASKS.map(function (item) {
+      return { id: item.id, name: item.name, reward: item.reward, builtin: true }
+    })
+    changed = true
+  }
+  if (!pet.quota) {
+    pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
+    changed = true
+  }
+
   if (pet.traveling && time >= pet.travelEndAt) {
     pet.traveling = false
     pet.travelEndAt = 0
@@ -76,26 +135,53 @@ function sync(pet, now) {
     changed = true
   }
 
-  var hours = Math.floor((time - pet.lastTickAt) / HOUR)
-  if (hours > 0) {
-    pet.hunger = clamp(pet.hunger - hours * 25, 0, 100)
-    pet.clean = clamp(pet.clean - hours * 25, 0, 100)
-    var decayCondition = getCondition(pet)
-    // 健康随饥饿/干净一起掉：基础 -2/小时；小病额外 -1，大病额外 -2；都健康时自愈 +1
-    var healthDelta = -2 * hours
-    if (decayCondition === 'major') healthDelta -= 2 * hours
-    else if (decayCondition === 'minor') healthDelta -= hours
-    else healthDelta += hours
-    pet.health = clamp(pet.health + healthDelta, 0, 100)
-    pet.lastTickAt += hours * HOUR
+  // 每天固定结算：每满 24 小时扣 10 点饥饿、10 点干净，成长 +20
+  if (typeof pet.lastDailyAt !== 'number') {
+    // 旧存档升级：从当前时间起按“天”重新起算，旧的按小时衰减不再补扣
+    pet.lastDailyAt = time
+    changed = true
+  }
+  if (!pet.dead) {
+    var days = Math.floor((time - pet.lastDailyAt) / DAY)
+    if (days > 0) {
+      // 逐天结算：健康归零当天就停下，死亡后的天数不再扣减也不再成长
+      var survived = 0
+      while (survived < days) {
+        pet.hunger = clamp(pet.hunger - DAILY_HUNGER_COST, 0, 100)
+        pet.clean = clamp(pet.clean - DAILY_CLEAN_COST, 0, 100)
+        pet.growth = clamp(pet.growth + DAILY_GROWTH, 0, 100000)
+        pet.lastDailyAt += DAY
+        survived += 1
+        if (computeHealth(pet) <= 0) break
+      }
+      addLog(pet, '过了 ' + survived + ' 天：饥饿 -' + (survived * DAILY_HUNGER_COST) +
+        '、干净 -' + (survived * DAILY_CLEAN_COST) + '、成长 +' + (survived * DAILY_GROWTH), time)
+      changed = true
+    }
+  }
+
+  // 健康值始终由饥饿/干净派生，不单独存储变化
+  var health = computeHealth(pet)
+  if (pet.health !== health) {
+    pet.health = health
     changed = true
   }
 
-  var days = Math.floor((time - pet.lastGrowthAt) / DAY)
-  if (days > 0) {
-    pet.growth = clamp(pet.growth + days, 0, 100000)
-    pet.lastGrowthAt += days * DAY
-    changed = true
+  // 健康归零：宠物死亡，数值全部冻结，界面变灰只能重新领养
+  if (!pet.dead && health <= 0) {
+    pet.dead = true
+    pet.deadAt = time
+    pet.sick = false
+    pet.condition = 'dead'
+    pet.traveling = false
+    pet.travelEndAt = 0
+    addLog(pet, '健康归零，' + pet.name + ' 离开了…', time)
+    return save(pet)
+  }
+
+  if (pet.dead) {
+    if (changed) save(pet)
+    return pet
   }
 
   var nextStage = 1 + Math.floor(pet.growth / 100)
@@ -131,21 +217,36 @@ function create(name, type) {
     type: kind,
     hunger: 75,
     clean: 75,
-    health: 100,
+    // 健康由饥饿/干净派生：0.5 × 75 + 0.5 × 75 = 75
+    health: 75,
     growth: 0,
     stage: 1,
     condition: 'healthy',
     sick: false,
+    dead: false,
+    deadAt: 0,
     traveling: false,
     travelEndAt: 0,
     createdAt: now,
+    lastDailyAt: now,
     lastTickAt: now,
     lastGrowthAt: now,
     playsLeft: PLAY_LIMIT,
     playCooldownUntil: 0,
+    // 每日任务完成记录：{ date: 'YYYY-MM-DD', done: { taskId: 1 } }
+    taskRecord: null,
+    // 任务列表（可自定义增删）
+    taskList: BUILTIN_TASKS.map(function (item) {
+      return { id: item.id, name: item.name, reward: item.reward, builtin: true }
+    }),
+    // 剩余投喂/洗澡次数，靠完成任务增加；每天凌晨清零回基础配额
+    quota: { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath },
+    quotaDate: null,
     logs: []
   }
   addLog(pet, '来到了你的小屋，啵～', now)
+  pet.taskRecord = { date: todayKey(now), done: {} }
+  pet.quotaDate = todayKey(now)
   return save(pet)
 }
 
@@ -161,6 +262,10 @@ function applyAction(action) {
   if (!pet) return { ok: false, message: '还没有萌宠' }
   sync(pet, now)
 
+  if (pet.dead) {
+    return { ok: false, message: '萌宠已经离开，只能重新领养' }
+  }
+
   if (pet.traveling) {
     return { ok: false, message: '旅行中，回来后再照顾它吧' }
   }
@@ -175,11 +280,20 @@ function applyAction(action) {
 
   var message = ''
   if (action === 'feed') {
+    // 投喂次数用完，需要先完成任务赚次数
+    if (!pet.quota || pet.quota.feed <= 0) {
+      return { ok: false, message: '今天的投喂次数用完啦，完成任务可以再赚一次' }
+    }
     pet.hunger = clamp(pet.hunger + 25, 0, 100)
-    message = '吃饱啦，饥饿 +25'
+    pet.quota.feed -= 1
+    message = '吃饱啦，饥饿 +25（今日投喂剩 ' + pet.quota.feed + ' 次）'
   } else if (action === 'bath') {
+    if (!pet.quota || pet.quota.bath <= 0) {
+      return { ok: false, message: '今天的洗澡次数用完啦，完成任务可以再赚一次' }
+    }
     pet.clean = clamp(pet.clean + 25, 0, 100)
-    message = '洗香香，干净 +25'
+    pet.quota.bath -= 1
+    message = '洗香香，干净 +25（今日洗澡剩 ' + pet.quota.bath + ' 次）'
   } else if (action === 'play') {
     if (pet.playCooldownUntil && now < pet.playCooldownUntil) {
       var left = Math.ceil((pet.playCooldownUntil - now) / 60000)
@@ -187,18 +301,17 @@ function applyAction(action) {
     }
     pet.hunger = clamp(pet.hunger - 5, 0, 100)
     pet.clean = clamp(pet.clean - 5, 0, 100)
-    pet.health = clamp(pet.health - 5, 0, 100)
     pet.playsLeft = Math.max(0, pet.playsLeft - 1)
-    message = '玩得好开心，饥饿/干净/健康各 -5'
+    message = '玩得好开心，饥饿/干净各 -5（健康也跟着降 5）'
     if (pet.playsLeft === 0) {
       pet.playCooldownUntil = now + PLAY_COOLDOWN
       message += '；3 次用完，冷却 15 分钟'
     }
   } else if (action === 'medicine') {
-    pet.health = clamp(pet.health + 30, 0, 100)
+    // 健康由饥饿/干净派生，吃药把两项补到 20，健康自然回到 20 脱离大病
     pet.hunger = Math.max(pet.hunger, MAJOR_LINE)
     pet.clean = Math.max(pet.clean, MAJOR_LINE)
-    message = '吃完药，脱离大病啦'
+    message = '吃完药，饥饿/干净补到 20，脱离大病啦'
   } else {
     return { ok: false, message: '未知照顾动作' }
   }
@@ -210,13 +323,16 @@ function applyAction(action) {
 }
 
 // 出门旅行：离家 1 小时，期间所有照顾功能禁用；
-// 饥饿/干净各 -25，成长 +5；旅行这一小时不再重复扣时间衰减。
+// 饥饿/干净各 -25，成长 +5。
 function startTravel() {
   var now = Date.now()
   var pet = read()
   if (!pet) return { ok: false, message: '还没有萌宠' }
   sync(pet, now)
 
+  if (pet.dead) {
+    return { ok: false, message: '萌宠已经离开，只能重新领养' }
+  }
   if (pet.traveling) {
     return { ok: false, message: '它已经在旅行啦' }
   }
@@ -226,7 +342,6 @@ function startTravel() {
 
   pet.traveling = true
   pet.travelEndAt = now + HOUR
-  pet.lastTickAt = pet.travelEndAt
   pet.hunger = clamp(pet.hunger - 25, 0, 100)
   pet.clean = clamp(pet.clean - 25, 0, 100)
   pet.growth = clamp(pet.growth + 5, 0, 100000)
@@ -260,12 +375,140 @@ function reset() {
   }
 }
 
+// 任务完成记录按天存，跨天自动重置
+function todayKey(now) {
+  var date = new Date(now || Date.now())
+  var month = date.getMonth() + 1
+  var day = date.getDate()
+  return date.getFullYear() + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day
+}
+
+// 读取今日任务完成情况。
+// 跨天重置统一由 sync 负责，这里不再自行改写 taskRecord，
+// 否则会抢在 sync 之前把日期改成今天，导致 quota 没被重置。
+function getTaskRecord(pet) {
+  if (!pet) return {}
+  if (!pet.taskRecord) {
+    pet.taskRecord = { date: todayKey(), done: {} }
+  }
+  if (!pet.taskRecord.done) pet.taskRecord.done = {}
+  return pet.taskRecord.done
+}
+
+/**
+ * 完成任务：记录进度并发放对应奖励次数。
+ * 奖励类型 feed = 投喂次数，bath = 洗澡次数。
+ * @return {ok, message, reward, first}
+ */
+function completeTask(pet, taskId) {
+  if (!pet || !taskId) return { ok: false, message: '任务不存在' }
+  // 先结算，顺带处理跨天重置（避免跨天后 quota 没恢复就发奖励）
+  sync(pet, Date.now())
+  if (pet.dead) {
+    return { ok: false, message: '萌宠已经离开，只能重新领养' }
+  }
+  if (!pet.taskList || !pet.taskList.length) {
+    return { ok: false, message: '还没有任务，去添加一个吧' }
+  }
+  var target = null
+  for (var i = 0; i < pet.taskList.length; i++) {
+    if (pet.taskList[i].id === taskId) {
+      target = pet.taskList[i]
+      break
+    }
+  }
+  if (!target) return { ok: false, message: '任务不存在' }
+
+  var done = getTaskRecord(pet)
+  var first = !done[taskId]
+  done[taskId] = (done[taskId] || 0) + 1
+
+  if (!pet.quota) pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
+  pet.quota[target.reward] = (pet.quota[target.reward] || 0) + 1
+
+  var rewardName = target.reward === 'bath' ? '洗澡' : '投喂'
+  addLog(pet, '完成任务「' + target.name + '」，获得 ' + rewardName + '次数 +1', Date.now())
+  save(pet)
+  return {
+    ok: true,
+    message: '太棒了！获得 ' + rewardName + '次数 +1',
+    reward: target.reward,
+    first: first
+  }
+}
+
+/**
+ * 新增自定义任务。
+ * @param {string} name 任务名称
+ * @param {string} reward 奖励类型 feed / bath
+ */
+function addTask(pet, name, reward) {
+  if (!pet) return { ok: false, message: '还没有萌宠' }
+  sync(pet, Date.now())
+  if (pet.dead) {
+    return { ok: false, message: '萌宠已经离开，只能重新领养' }
+  }
+  var title = (name || '').trim()
+  if (!title) return { ok: false, message: '给任务起个名字吧' }
+  if (title.length > 12) return { ok: false, message: '任务名字别太长哦' }
+  if (reward !== 'feed' && reward !== 'bath') {
+    return { ok: false, message: '奖励类型只能是投喂或洗澡' }
+  }
+  if (!pet.taskList || !Array.isArray(pet.taskList)) {
+    pet.taskList = BUILTIN_TASKS.map(function (item) {
+      return { id: item.id, name: item.name, reward: item.reward, builtin: true }
+    })
+  }
+  if (pet.taskList.length >= 20) {
+    return { ok: false, message: '任务太多啦，删掉一些再试' }
+  }
+  var id = 'custom_' + Date.now() + '_' + Math.floor(Math.random() * 1000)
+  pet.taskList.push({ id: id, name: title, reward: reward, builtin: false })
+  addLog(pet, '添加了新任务「' + title + '」', Date.now())
+  save(pet)
+  return { ok: true, message: '任务已添加', id: id }
+}
+
+/**
+ * 删除任务（按 id）。
+ */
+function removeTask(pet, taskId) {
+  if (!pet || !taskId) return { ok: false, message: '任务不存在' }
+  sync(pet, Date.now())
+  if (!pet.taskList) return { ok: false, message: '任务不存在' }
+  var removed = null
+  for (var i = 0; i < pet.taskList.length; i++) {
+    if (pet.taskList[i].id === taskId) {
+      removed = pet.taskList.splice(i, 1)[0]
+      break
+    }
+  }
+  if (!removed) return { ok: false, message: '任务不存在' }
+  var done = getTaskRecord(pet)
+  if (done[taskId]) delete done[taskId]
+  addLog(pet, '删除了任务「' + removed.name + '」', Date.now())
+  save(pet)
+  return { ok: true, message: '任务已删除' }
+}
+
+/** 剩余投喂/洗澡次数 */
+function getQuota(pet) {
+  if (!pet) return { feed: 0, bath: 0 }
+  if (!pet.quota) pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
+  return pet.quota
+}
+
 function typeInfo(type) {
   return TYPES[type] || TYPES.cat
 }
 
 module.exports = {
   TYPES: TYPES,
+  BUILTIN_TASKS: BUILTIN_TASKS,
+  BASE_QUOTA: BASE_QUOTA,
+  DAILY_HUNGER_COST: DAILY_HUNGER_COST,
+  DAILY_CLEAN_COST: DAILY_CLEAN_COST,
+  DAILY_GROWTH: DAILY_GROWTH,
   create: create,
   getPet: getPet,
   applyAction: applyAction,
@@ -273,6 +516,12 @@ module.exports = {
   remainingMinutes: remainingMinutes,
   playCooldownMinutes: playCooldownMinutes,
   playRemaining: playRemaining,
+  computeHealth: computeHealth,
+  getTaskRecord: getTaskRecord,
+  completeTask: completeTask,
+  addTask: addTask,
+  removeTask: removeTask,
+  getQuota: getQuota,
   reset: reset,
   typeInfo: typeInfo
 }

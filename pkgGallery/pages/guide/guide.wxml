@@ -6,10 +6,10 @@
 
     <view class="card">
       <view class="section-title inner">时间流逝</view>
-      <view class="rule-line">· 每 1 小时：饥饿 -25、干净 -25</view>
-      <view class="rule-line">· 健康随饥饿和干净一起掉，基础 -2 / 小时</view>
-      <view class="rule-line">· 全部健康时每小时自愈 +1（净 -1）</view>
-      <view class="rule-line">· 每 24 小时成长值 +1，满 100 长大一点</view>
+      <view class="rule-line">· 每天固定：饥饿 -10、干净 -10</view>
+      <view class="rule-line">· 每天固定：成长值 +20，满 100 长大一点</view>
+      <view class="rule-line">· 健康 = 100 - 0.5 × (100 - 饥饿) - 0.5 × (100 - 干净)</view>
+      <view class="rule-line">· 饥饿和干净都在 100 时健康 100，两项归零健康也归零</view>
     </view>
 
     <view class="card">
@@ -47,8 +47,10 @@
       <view class="section-title inner">小提示</view>
       <view class="rule-line">· 旅行期间不能投喂、洗澡、逗玩，1 小时后自动回家</view>
       <view class="rule-line">· 逗玩很费精力，别一口气玩完，注意冷却时间</view>
-      <view class="rule-line">· 数值掉到 50 以下会生病，及时照顾才能恢复</view>
+      <view class="rule-line">· 健康掉到 50 以下是小病，20 以下是大病，归零就会永远离开</view>
       <view class="rule-line">· 点主页「听它说话」，可以听到萌宠的专属招呼语音</view>
+      <view class="rule-line">· 点一下萌宠本体，它会开心地回应你</view>
+      <view class="rule-line">· 完成「今日任务」里的照顾动作，萌宠会夸你一句</view>
     </view>
 
     <view class="footnote">祝你和萌宠玩得开心～</view>

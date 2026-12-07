@@ -34,7 +34,25 @@ var ANIM = {
   bath: { cls: 'anim-shake', icon: ICON.soap, text: '洗香香' },
   medicine: { cls: 'anim-pulse', icon: ICON.med, text: '乖乖吃药' },
   play: { cls: 'anim-spin', icon: ICON.ball, text: '转圈圈' },
-  travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' }
+  travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' },
+  pet: { cls: 'anim-pulse', icon: ICON.heart, text: '嘿嘿～' },
+  task: { cls: 'anim-jump', icon: ICON.star, text: '你真棒！' }
+}
+
+// 逗玩时随机弹出的语言气泡
+var PLAY_TALKS = [
+  '不理我？我要生气三秒钟！',
+  '啾咪～给你一个小爱心！',
+  '人家才没有偷懒呢！',
+  '摸摸头嘛～'
+]
+
+// 任务清单：后续增加任务选项时，往这里追加即可。
+// action 对应 pet-store 里的动作，完成后播放 task 场景语音。
+// 奖励类型对应的图标与文案
+var REWARD_META = {
+  feed: { icon: '/assets/icons/food.png', name: '投喂', desc: '投喂一次，饥饿 +25' },
+  bath: { icon: '/assets/icons/soap.png', name: '洗澡', desc: '洗澡一次，干净 +25' }
 }
 
 function formatTime(time) {
@@ -77,14 +95,33 @@ Page({
     playRemaining: 3,
     playEffect: false,
     playGif: false,
+    playTalk: '',
     showSickGif: false,
     animClass: '',
     animIcon: '',
-    animText: ''
+    animText: '',
+    welcomeIcon: '',
+    tapIcon: '',
+    taskIcon: '',
+    tasks: [],
+    quota: { feed: 0, bath: 0 },
+    // 健康归零后进入死亡态：界面灰暗、所有操作禁用
+    dead: false,
+    rule: {
+      hunger: store.DAILY_HUNGER_COST,
+      clean: store.DAILY_CLEAN_COST,
+      growth: store.DAILY_GROWTH
+    },
+    showTaskPanel: false,
+    newTaskName: '',
+    newTaskReward: 'feed'
   },
 
   onLoad: function () {
     this.refresh()
+    // 打开小程序时的欢迎语，只在首次进入页面播一次。
+    // 不能放 onShow，否则从后台切回或从分包页返回都会重复播。
+    this.playWelcome()
   },
 
   onShow: function () {
@@ -119,6 +156,10 @@ Page({
       clearTimeout(this.playEffectTimer)
       this.playEffectTimer = null
     }
+    // 定时器被清理时同步收起逗玩动效，避免气泡残留
+    if (this.data && (this.data.playTalk || this.data.playGif || this.data.playEffect)) {
+      this.setData({ playEffect: false, playGif: false, playTalk: '' })
+    }
   },
 
   playAnim: function (config) {
@@ -134,14 +175,25 @@ Page({
     }, 20)
   },
 
+  // 随机取一条逗玩气泡，避免和上一次重复
+  pickPlayTalk: function () {
+    var last = this.lastPlayTalk
+    var pool = PLAY_TALKS.filter(function (item) {
+      return item !== last
+    })
+    var text = pool[Math.floor(Math.random() * pool.length)]
+    this.lastPlayTalk = text
+    return text
+  },
+
   showPlayEffect: function () {
     var that = this
     if (this.playEffectTimer) clearTimeout(this.playEffectTimer)
-    this.setData({ playEffect: false, playGif: false })
+    this.setData({ playEffect: false, playGif: false, playTalk: '' })
     setTimeout(function () {
-      that.setData({ playEffect: true, playGif: true })
+      that.setData({ playEffect: true, playGif: true, playTalk: that.pickPlayTalk() })
       that.playEffectTimer = setTimeout(function () {
-        that.setData({ playEffect: false, playGif: false })
+        that.setData({ playEffect: false, playGif: false, playTalk: '' })
       }, 1200)
     }, 20)
   },
@@ -153,7 +205,8 @@ Page({
         pet: null, logs: [], warnings: [], showMedicine: false,
         emotionIcon: '', stateAnimClass: '', stateChips: [],
         showDirt: false, showHunger: false, playCooldown: 0, playRemaining: 3,
-        playGif: false, showSickGif: false, moodIcon: '', moodText: ''
+        playGif: false, showSickGif: false, moodIcon: '', moodText: '', dead: false,
+        playTalk: '', playEffect: false
       })
       return
     }
@@ -180,7 +233,9 @@ Page({
     }
 
     var warnings = []
-    if (condition === 'major') {
+    if (pet.dead) {
+      warnings.push('健康归零，它已经离开了…只能重新领养')
+    } else if (condition === 'major') {
       warnings.push('大病了！快吃药，再投喂/洗澡')
     } else if (condition === 'minor') {
       if (pet.hunger < 50) warnings.push('有点小病，快投喂')
@@ -191,7 +246,10 @@ Page({
     var moodIcon = ICON.happy
     var moodText = '开心陪伴中'
     var emotionIcon = ''
-    if (pet.traveling) {
+    if (pet.dead) {
+      moodIcon = ICON.sad
+      moodText = '已经离开了'
+    } else if (pet.traveling) {
       moodIcon = ICON.bag
       moodText = '出门旅行中'
     } else if (condition === 'major') {
@@ -205,7 +263,7 @@ Page({
     }
 
     var stateChips = []
-    if (condition !== 'healthy' && !pet.traveling) {
+    if (condition !== 'healthy' && !pet.dead && !pet.traveling) {
       if (pet.hunger < 50) stateChips.push({ icon: ICON.food, text: '饿肚子' })
       if (pet.clean < 50) stateChips.push({ icon: ICON.bubble, text: '脏兮兮' })
       if (pet.health < 50) stateChips.push({ icon: ICON.med, text: '没精神' })
@@ -224,15 +282,18 @@ Page({
       warnings: warnings,
       growthProgress: pet.growth % 100,
       travelMinutes: store.remainingMinutes(pet),
-      showMedicine: condition === 'major',
+      dead: !!pet.dead,
+      showMedicine: condition === 'major' && !pet.dead,
       emotionIcon: emotionIcon,
-      stateAnimClass: stateAnimClass,
+      stateAnimClass: pet.dead ? '' : stateAnimClass,
       stateChips: stateChips,
-      showDirt: condition !== 'healthy' && !pet.traveling && pet.clean < 50,
-      showHunger: condition !== 'healthy' && !pet.traveling && pet.hunger < 50,
-      showSickGif: condition !== 'healthy' && !pet.traveling,
+      showDirt: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.clean < 50,
+      showHunger: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.hunger < 50,
+      showSickGif: condition !== 'healthy' && !pet.dead && !pet.traveling,
       playCooldown: store.playCooldownMinutes(pet),
       playRemaining: store.playRemaining(pet),
+      tasks: this.buildTasks(pet),
+      quota: store.getQuota(pet),
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
@@ -262,16 +323,298 @@ Page({
     this.refresh()
   },
 
+  /**
+   * 死亡态统一拦截：健康归零后所有照顾/任务按钮失效，只能重新领养。
+   */
+  blockIfDead: function () {
+    if (!this.data.dead) return false
+    wx.showToast({ title: '萌宠已经离开，只能重新领养', icon: 'none' })
+    return true
+  },
+
   handleAction: function (event) {
+    if (this.blockIfDead()) return
     var action = event.currentTarget.dataset.action
     var result = action === 'travel' ? store.startTravel() : store.applyAction(action)
     wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
-    if (result.ok && ANIM[action]) this.playAnim(ANIM[action])
-    if (result.ok && action === 'play') this.showPlayEffect()
+    if (result.ok) {
+      // 逗玩用动图 + 随机语言气泡，替代原来的“转圈圈”文字气泡
+      if (action === 'play') this.showPlayEffect()
+      else if (ANIM[action]) this.playAnim(ANIM[action])
+    }
     this.refresh()
   },
 
+  /**
+   * 组装任务列表展示数据（含今日完成状态与剩余次数）。
+   * 任务列表存在数据层 pet.taskList，自定义增删后这里自动跟随。
+   */
+  buildTasks: function (pet) {
+    var done = store.getTaskRecord(pet)
+    var list = pet.taskList || []
+    var tasks = []
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i]
+      var meta = REWARD_META[item.reward] || REWARD_META.feed
+      var count = done[item.id] || 0
+      tasks.push({
+        id: item.id,
+        name: item.name,
+        desc: meta.desc,
+        icon: meta.icon,
+        rewardName: meta.name,
+        count: count,
+        done: count > 0,
+        // 滑动位移存在组件实例上（this.swipeMap），
+        // 不放这里，否则 refresh 重建数组会把滑动状态冲掉
+        swipeX: this.getSwipeX(item.id)
+      })
+    }
+    return tasks
+  },
+
+  /**
+   * 读取某任务的左滑位移。
+   */
+  getSwipeX: function (id) {
+    if (!this.swipeMap) return 0
+    return this.swipeMap[id] || 0
+  },
+
+  /**
+   * 点击任务右侧的「完成」按钮：标记完成、发放投喂/洗澡次数，
+   * 并播奖励语音 + 开心表情。
+   */
+  onTaskComplete: function (event) {
+    if (this.blockIfDead()) return
+    var id = event.currentTarget.dataset.id
+    var pet = this.data.pet
+    if (!pet || !id) return
+    if (this.swipeMoved) return
+
+    var result = store.completeTask(pet, id)
+    if (!result.ok) {
+      wx.showToast({ title: result.message, icon: 'none' })
+      return
+    }
+    wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
+    this.onTaskDone()
+    this.refresh()
+  },
+
+  /**
+   * 点击任务卡片本体：切换删除按钮的展开状态。
+   */
+  onTaskTap: function (event) {
+    if (this.blockIfDead()) return
+    var id = event.currentTarget.dataset.id
+    var pet = this.data.pet
+    if (!pet || !id) return
+    // 正在左滑的任务不响应点击
+    if (this.swipeMoved) return
+
+    // 点整行不直接完成任务，只切换删除按钮的展开状态。
+    // 完成任务请点右侧的「完成」按钮，避免误触。
+    var offset = this.getSwipeX(id)
+    this.setTaskSwipe(id, offset < 0 ? 0 : -96)
+  },
+
+  /**
+   * 左滑任务卡片：露出右侧的删除按钮。
+   *
+   * 用 touch 事件手动识别左滑手势：只在抬手时提交一次 setData，
+   * 避免 touchmove 里每帧 setData 造成卡顿；配合 CSS transition 过渡效果自然。
+   */
+  onTaskTouchStart: function (event) {
+    var touch = event.touches[0]
+    this.swipeStartX = touch.clientX
+    this.swipeStartY = touch.clientY
+    this.swipeId = event.currentTarget.dataset.id
+    this.swipeMoved = false
+    this.swipeDeltaX = 0
+    this.swipeDeltaY = 0
+  },
+
+  onTaskTouchMove: function (event) {
+    var id = event.currentTarget.dataset.id
+    if (!id || id !== this.swipeId) return
+    var touch = event.touches[0]
+    this.swipeDeltaX = touch.clientX - this.swipeStartX
+    this.swipeDeltaY = touch.clientY - this.swipeStartY
+    // 只要手指有明显移动就算滑动，避免抬手时误触发「点击完成」
+    if (Math.abs(this.swipeDeltaX) > 6 || Math.abs(this.swipeDeltaY) > 6) {
+      this.swipeMoved = true
+    }
+  },
+
+  onTaskTouchEnd: function (event) {
+    var id = event.currentTarget.dataset.id
+    if (!id || id !== this.swipeId) return
+    var dx = this.swipeDeltaX || 0
+    var dy = this.swipeDeltaY || 0
+    // 纵向滑动优先（列表滚动），向左的横向位移明显大于纵向才算左滑手势
+    var horizontal = dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.5
+    this.setTaskSwipe(id, horizontal ? -96 : 0)
+    this.swipeId = null
+    // 滑动后才延迟清标记，避免抬手瞬间误触发点击；
+    // 普通点击（没滑动）立刻清掉，保证紧接着能点完成按钮
+    if (this.swipeMoved) {
+      var that = this
+      setTimeout(function () {
+        that.swipeMoved = false
+      }, 120)
+    } else {
+      this.swipeMoved = false
+    }
+  },
+
+  /**
+   * 更新某个任务的左滑位移。
+   */
+  setTaskSwipe: function (id, offset) {
+    this.swipeOffset = offset
+    if (!this.swipeMap) this.swipeMap = {}
+    // 同一时间只展开一个，其余收起
+    var map = {}
+    for (var key in this.swipeMap) {
+      if (key !== id && this.swipeMap[key]) {
+        map[key] = 0
+      } else if (key === id) {
+        map[key] = offset
+      }
+    }
+    map[id] = offset
+    this.swipeMap = map
+
+    var tasks = this.data.tasks.map(function (item) {
+      var copy = Object.assign({}, item)
+      copy.swipeX = map[item.id] || 0
+      return copy
+    })
+    this.setData({ tasks: tasks })
+  },
+
+  /**
+   * 删除任务（点左滑出来的删除按钮）。
+   */
+  onDeleteTask: function (event) {
+    if (this.blockIfDead()) return
+    var id = event.currentTarget.dataset.id
+    var pet = this.data.pet
+    if (!pet || !id) return
+    var name = ''
+    for (var i = 0; i < (pet.taskList || []).length; i++) {
+      if (pet.taskList[i].id === id) name = pet.taskList[i].name
+    }
+    var that = this
+    wx.showModal({
+      title: '删除任务',
+      content: '确定删除「' + (name || '这个任务') + '」吗？',
+      confirmColor: '#F08080',
+      success: function (res) {
+        if (!res.confirm) return
+        var result = store.removeTask(pet, id)
+        wx.showToast({ title: result.message, icon: 'none' })
+        if (this.swipeMap) delete this.swipeMap[id]
+        that.setTaskSwipe(id, 0)
+        that.refresh()
+      }
+    })
+  },
+
+  /**
+   * 打开新增任务面板。
+   */
+  onAddTask: function () {
+    if (this.blockIfDead()) return
+    if (this.data.showTaskPanel) return
+    this.setData({ showTaskPanel: true, newTaskName: '', newTaskReward: 'feed' })
+  },
+
+  onCloseTaskPanel: function () {
+    this.setData({ showTaskPanel: false })
+  },
+
+  onTaskNameInput: function (event) {
+    this.setData({ newTaskName: event.detail.value })
+  },
+
+  onTaskRewardPick: function (event) {
+    this.setData({ newTaskReward: event.currentTarget.dataset.reward })
+  },
+
+  /**
+   * 确认新增自定义任务。
+   */
+  onConfirmAddTask: function () {
+    if (this.blockIfDead()) return
+    var pet = this.data.pet
+    if (!pet) return
+    var result = store.addTask(pet, this.data.newTaskName, this.data.newTaskReward)
+    wx.showToast({ title: result.message, icon: 'none' })
+    if (!result.ok) return
+    this.setData({ showTaskPanel: false, newTaskName: '', newTaskReward: 'feed' })
+    this.refresh()
+  },
+
+  /**
+   * 播放欢迎语（打开小程序时）。
+   * 有萌宠才播；语音结束后恢复宠物原本的表情气泡。
+   */
+  playWelcome: function () {
+    var pet = this.data.pet
+    if (!pet || pet.dead) return
+    var that = this
+    petAudio.play('welcome', pet.type, function () {
+      that.setData({ welcomeIcon: '' })
+    })
+    this.setData({ welcomeIcon: ICON.happy })
+  },
+
+  /**
+   * 点击宠物：播「摸摸小脑袋」语音，并给一个轻轻晃动的反馈动画。
+   */
+  onPetTap: function () {
+    if (this.blockIfDead()) return
+    var pet = this.data.pet
+    if (!pet) return
+    var that = this
+    // 连点时打断上一句，避免语音叠着播
+    petAudio.play('touch', pet.type, function () {
+      that.setData({ tapIcon: '' })
+    })
+    this.setData({ tapIcon: ICON.heart })
+    if (this.tapTimer) clearTimeout(this.tapTimer)
+    this.tapTimer = setTimeout(function () {
+      that.setData({ tapIcon: '' })
+    }, 1600)
+    this.playAnim(ANIM.pet)
+  },
+
+  /**
+   * 完成任务：播「哇！你真棒！」语音 + 开心表情。
+   * 后续会增加更多任务选项，届时按任务类型挑不同语音。
+   */
+  onTaskDone: function () {
+    var pet = this.data.pet
+    if (!pet) return
+    var that = this
+    petAudio.play('task', pet.type, function () {
+      that.setData({ taskIcon: '' })
+    })
+    this.setData({ taskIcon: ICON.star, emotionIcon: ICON.happy })
+    if (this.taskTimer) clearTimeout(this.taskTimer)
+    this.taskTimer = setTimeout(function () {
+      that.setData({ taskIcon: '' })
+      // 开心表情只持续一会儿，之后恢复原有表情
+      that.setData({ emotionIcon: '' })
+      that.refresh()
+    }, 2200)
+    this.playAnim(ANIM.task)
+  },
+
   onPlayVoice: function () {
+    if (this.blockIfDead()) return
     var pet = this.data.pet
     if (!pet) return
     petAudio.playHello(pet.type)
@@ -295,7 +638,11 @@ Page({
       success: function (res) {
         if (res.confirm) {
           store.reset()
-          that.setData({ newName: '', newType: 'cat', animClass: '', animIcon: '', animText: '' })
+          that.setData({
+            newName: '', newType: 'cat',
+            animClass: '', animIcon: '', animText: '',
+            welcomeIcon: '', tapIcon: '', taskIcon: ''
+          })
           that.refresh()
         }
       }
