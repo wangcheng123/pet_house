@@ -160,10 +160,11 @@
             <text class="action-name">洗澡</text>
             <text class="action-desc">干净 +25</text>
           </view>
-          <view class="action-item {{pet.traveling || playCooldown > 0 ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
+          <view class="action-item {{(pet.traveling || playCooldown > 0 || pet.condition !== 'healthy') ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
             <view class="action-icon yellow"><image src="{{icon.ball}}" mode="aspectFit"></image></view>
             <text class="action-name">逗玩</text>
-            <text wx:if="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
+            <text wx:if="{{pet.condition !== 'healthy'}}" class="action-desc">生病中，不能逗玩</text>
+            <text wx:elif="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
             <text wx:else class="action-desc">各 -5 · 还可玩 {{playRemaining}} 次</text>
           </view>
           <view class="action-item travel-item {{pet.traveling || travelLeft <= 0 ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">

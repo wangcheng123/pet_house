@@ -8,9 +8,10 @@ var TRAVEL_DURATION = 2 * HOUR
 var TRAVEL_LIMIT = 2
 var MINOR_LINE = 50
 var MAJOR_LINE = 20
+// 吃药后饥饿/干净补到的值，健康会回到该值并脱离大病（>MAJOR_LINE）
+var MEDICINE_HEAL = 25
 var PLAY_LIMIT = 3
 var PLAY_COOLDOWN = 15 * 60 * 1000
-
 // 每日基础配额：默认为 0，投喂/洗澡次数只能靠完成任务获得，每天 0 点清零
 var BASE_QUOTA = { feed: 0, bath: 0 }
 
@@ -120,7 +121,7 @@ function sync(pet, now) {
   if (pet.playCooldownUntil && time >= pet.playCooldownUntil) {
     pet.playCooldownUntil = 0
     pet.playsLeft = PLAY_LIMIT
-    addLog(pet, '休息好啦，又可以逗玩 3 次', time)
+    addLog(pet, '休息好啦，又可以逗玩了', time)
     changed = true
   }
 
@@ -174,7 +175,7 @@ function sync(pet, now) {
     if (gift) {
       addLog(pet, '旅行回来啦，还带回了一个' + gift.name + '！', time)
     } else {
-      addLog(pet, '旅行结束，开开心心回家啦', time)
+      addLog(pet, '旅行结束，礼物都集齐啦，这次空手而归～', time)
     }
     changed = true
   }
@@ -198,8 +199,7 @@ function sync(pet, now) {
         survived += 1
         if (computeHealth(pet) <= 0) break
       }
-      addLog(pet, '过了 ' + survived + ' 天：饥饿 -' + (survived * DAILY_HUNGER_COST) +
-        '、干净 -' + (survived * DAILY_CLEAN_COST) + '、成长 +' + (survived * DAILY_GROWTH), time)
+      addLog(pet, '过了 ' + survived + ' 天', time)
       changed = true
     }
   }
@@ -238,7 +238,7 @@ function sync(pet, now) {
   var nextStage = 1 + Math.floor(pet.growth / 100)
   if (nextStage !== pet.stage) {
     pet.stage = nextStage
-    addLog(pet, '长大啦！现在是阶段 ' + nextStage, time)
+    addLog(pet, '长大啦！进化到新阶段', time)
     changed = true
   }
 
@@ -246,9 +246,9 @@ function sync(pet, now) {
   if (condition !== previousCondition) {
     pet.condition = condition
     pet.sick = condition !== 'healthy'
-    if (condition === 'major') addLog(pet, '病得很重！快吃药并补充饥饿/干净', time)
-    else if (condition === 'minor') addLog(pet, '有点小病，记得投喂或洗澡', time)
-    else addLog(pet, '身体恢复健康啦', time)
+    if (condition === 'major') addLog(pet, pet.name + ' 大病了', time)
+    else if (condition === 'minor') addLog(pet, pet.name + ' 有点小病', time)
+    else addLog(pet, pet.name + ' 恢复健康啦', time)
     changed = true
   } else {
     pet.condition = condition
@@ -334,8 +334,13 @@ function applyAction(action) {
   if (action === 'medicine' && condition !== 'major') {
     return { ok: false, message: '没有大病，不需要吃药' }
   }
+  // 生病（小病/大病）时禁用逗玩，避免越玩越虚弱
+  if (action === 'play' && condition !== 'healthy') {
+    return { ok: false, message: '它生病了，先别逗它玩，照顾好它吧' }
+  }
 
   var message = ''
+  var logText = ''   // 日志用简洁文案，只记「做了什么」，toast 才带数值
   if (action === 'feed') {
     // 投喂次数用完，需要先完成任务赚次数
     if (!pet.quota || pet.quota.feed <= 0) {
@@ -344,6 +349,7 @@ function applyAction(action) {
     pet.hunger = clamp(pet.hunger + 25, 0, 100)
     pet.quota.feed -= 1
     message = '吃饱啦，饥饿 +25（今日投喂剩 ' + pet.quota.feed + ' 次）'
+    logText = '投喂了 ' + pet.name
   } else if (action === 'bath') {
     if (!pet.quota || pet.quota.bath <= 0) {
       return { ok: false, message: '洗澡次数不足，先完成「今日任务」赚次数' }
@@ -351,6 +357,7 @@ function applyAction(action) {
     pet.clean = clamp(pet.clean + 25, 0, 100)
     pet.quota.bath -= 1
     message = '洗香香，干净 +25（今日洗澡剩 ' + pet.quota.bath + ' 次）'
+    logText = '给 ' + pet.name + ' 洗了个澡'
   } else if (action === 'play') {
     if (pet.playCooldownUntil && now < pet.playCooldownUntil) {
       var left = Math.ceil((pet.playCooldownUntil - now) / 60000)
@@ -360,20 +367,22 @@ function applyAction(action) {
     pet.clean = clamp(pet.clean - 5, 0, 100)
     pet.playsLeft = Math.max(0, pet.playsLeft - 1)
     message = '玩得好开心，饥饿/干净各 -5（健康也跟着降 5）'
+    logText = '和 ' + pet.name + ' 玩了一会儿'
     if (pet.playsLeft === 0) {
       pet.playCooldownUntil = now + PLAY_COOLDOWN
       message += '；3 次用完，冷却 15 分钟'
     }
   } else if (action === 'medicine') {
-    // 健康由饥饿/干净派生，吃药把两项补到 20，健康自然回到 20 脱离大病
-    pet.hunger = Math.max(pet.hunger, MAJOR_LINE)
-    pet.clean = Math.max(pet.clean, MAJOR_LINE)
-    message = '吃完药，饥饿/干净补到 20，脱离大病啦'
+    // 健康由饥饿/干净派生，吃药把两项补到 25，健康回到 25 脱离大病并留出缓冲
+    pet.hunger = Math.max(pet.hunger, MEDICINE_HEAL)
+    pet.clean = Math.max(pet.clean, MEDICINE_HEAL)
+    message = '吃完药，饥饿/干净补到 25，脱离大病啦'
+    logText = '喂 ' + pet.name + ' 吃了药'
   } else {
     return { ok: false, message: '未知照顾动作' }
   }
 
-  addLog(pet, message, now)
+  addLog(pet, logText, now)
   sync(pet, now)
   save(pet)
   return { ok: true, message: message }
@@ -406,7 +415,7 @@ function startTravel() {
   pet.hunger = clamp(pet.hunger - 25, 0, 100)
   pet.clean = clamp(pet.clean - 25, 0, 100)
   pet.growth = clamp(pet.growth + 5, 0, 100000)
-  addLog(pet, '出门旅行啦，2 小时后回来，成长 +5（今日第 ' + pet.travelCount + ' 次）', now)
+  addLog(pet, '出门旅行啦，2 小时后回来', now)
   sync(pet, now)
   save(pet)
   var left = travelRemaining(pet)
@@ -433,40 +442,56 @@ function pickGift() {
 
 /**
  * 旅行回家时结算礼物：
- * 随机挑一个，发夹/青蛙落地面，蝴蝶/蜻蜓飞天上，都分配不重叠的位置。
+ * 从「尚未拥有」的礼物里随机挑一个（不重复），
+ * 发夹/青蛙落地面，蝴蝶/蜻蜓飞天上，分配不重叠的位置。
+ * 4 个礼物都集齐后就不再带回（旅行为空手而归）。
  */
 function giftForReturn(pet) {
   if (!pet.gifts) pet.gifts = []
-  var pick = TRAVEL_GIFTS[Math.floor(Math.random() * TRAVEL_GIFTS.length)]
+  var owned = {}
+  for (var i = 0; i < pet.gifts.length; i++) owned[pet.gifts[i].id] = true
+
+  var cands = TRAVEL_GIFTS.filter(function (g) { return !owned[g.id] })
+  if (!cands.length) return null   // 集齐了，空手而归
+
+  var pick = cands[Math.floor(Math.random() * cands.length)]
   var pos = giftPosition(pick, pet.gifts, pick.zone)
   pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: pick.zone, x: pos.x, y: pos.y })
   return pick
 }
 
 /**
- * 给小动物分配一个不重叠的位置。
- * 位置用百分比（相对宠物区容器）：地面礼物压在地毯带上（约 78%–90%），天上动物悬在上半区。
- * 简单策略：生成候选坐标，逐一与已有礼物的坐标做距离检查，太近就换。
+ * 给礼物分配一个不与已有礼物重叠的位置（百分比坐标，相对宠物区容器）。
+ * - 地面礼物（发夹/青蛙）：x∈[8,92]、y∈[80,88]
+ * - 天空礼物（蝴蝶/蜻蜓）：x∈[6,94]、y∈[20,56]
+ * 逐一与已有礼物做距离检查：横向或纵向任一小于阈值即视为重叠，重新掷点。
+ * 同 zone 内更宽松（横向也算重叠），跨 zone 纵向天然分得很开。
  */
 function giftPosition(gift, existing, zone) {
-  var tries = 0
-  // 地毯中心约在容器底部，地面礼物固定贴地毯，不飞到半空
   var isGround = zone === 'ground'
-  while (tries < 40) {
+  var tries = 0
+  while (tries < 60) {
     tries++
-    var x = isGround ? 12 + Math.random() * 76 : 5 + Math.random() * 90
-    var y = isGround ? 80 + Math.random() * 10 : 18 + Math.random() * 40
+    var x = isGround ? 8 + Math.random() * 84 : 6 + Math.random() * 88
+    var y = isGround ? 80 + Math.random() * 8 : 20 + Math.random() * 36
     var overlap = false
     for (var i = 0; i < existing.length; i++) {
       var e = existing[i]
-      if (typeof e.x !== 'number') continue
+      if (!e || typeof e.x !== 'number' || typeof e.y !== 'number') continue
       var dx = Math.abs(e.x - x)
       var dy = Math.abs(e.y - y)
-      if (dx < 28 && dy < (isGround ? 12 : 28)) { overlap = true; break }
+      // 同一区域：横向/纵向都用严格阈值；不同区域 y 差很大天然不重叠
+      if (isGround === (e.zone === 'ground')) {
+        if (dx < 30 && dy < 26) { overlap = true; break }
+      } else {
+        // 跨区域：只可能是纵向足够远，但仍兜底检查
+        if (dx < 30 && dy < 26) { overlap = true; break }
+      }
     }
     if (!overlap) return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
   }
-  return { x: isGround ? 30 : 40, y: isGround ? 85 : 30 }
+  // 60 次都没找到就错开固定位置（几乎不可能发生，兜底防死循环）
+  return { x: isGround ? 20 + Math.random() * 60 : 30 + Math.random() * 40, y: isGround ? 84 : 30 }
 }
 
 function playCooldownMinutes(pet) {
@@ -540,7 +565,7 @@ function completeTask(pet, taskId) {
   pet.quota[target.reward] = (pet.quota[target.reward] || 0) + 1
 
   var rewardName = target.reward === 'bath' ? '洗澡' : '投喂'
-  addLog(pet, '完成任务「' + target.name + '」，获得 ' + rewardName + '次数 +1', Date.now())
+  addLog(pet, '完成了任务「' + target.name + '」', Date.now())
   save(pet)
   return {
     ok: true,

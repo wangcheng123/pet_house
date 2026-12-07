@@ -254,7 +254,6 @@ Page({
     } else if (condition === 'minor') {
       if (pet.hunger < 50) warnings.push('有点小病，快投喂')
       if (pet.clean < 50) warnings.push('有点小病，快洗澡')
-      if (pet.health < 50) warnings.push('健康偏低，照顾好它才会慢慢恢复')
     }
 
     var moodIcon = ICON.happy
