@@ -1,0 +1,157 @@
+.page {
+  padding: 24rpx 24rpx 80rpx;
+  box-sizing: border-box;
+}
+
+.scrollarea {
+  flex: 1;
+  overflow-y: hidden;
+}
+
+.card {
+  background: #FFFFFF;
+  border-radius: 32rpx;
+  padding: 32rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 10rpx 28rpx rgba(180, 130, 100, 0.10);
+}
+
+.hero-card {
+  text-align: center;
+  padding: 36rpx 32rpx 32rpx;
+}
+
+.hero-pet {
+  width: 180rpx;
+  height: 180rpx;
+  display: block;
+  margin: 0 auto 16rpx;
+}
+
+.hero-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #4A3B32;
+}
+
+.hero-sub {
+  font-size: 24rpx;
+  color: #9B8A80;
+  margin-top: 10rpx;
+  margin-bottom: 20rpx;
+}
+
+.bar-bg {
+  height: 20rpx;
+  background: #F5E9DF;
+  border-radius: 10rpx;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #F5A98F;
+  border-radius: 10rpx;
+}
+
+.bar-fill.green {
+  background: #86C9A5;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #5D4A3E;
+  margin: 28rpx 8rpx 18rpx;
+}
+
+.stage-card {
+  padding: 26rpx 28rpx;
+}
+
+.stage-card.locked {
+  opacity: 0.62;
+}
+
+.stage-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.stage-badge {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #FFF0E4;
+  color: #C97B3C;
+  font-size: 24rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stage-badge.dim {
+  background: #F2ECE6;
+  color: #B7A79A;
+}
+
+.stage-meta {
+  flex: 1;
+  margin-left: 18rpx;
+}
+
+.stage-name {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #4A3B32;
+}
+
+.stage-need {
+  display: block;
+  font-size: 22rpx;
+  color: #A49185;
+  margin-top: 4rpx;
+}
+
+.stage-now {
+  background: #EAF7EE;
+  color: #5B9A78;
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 6rpx 16rpx;
+  border-radius: 18rpx;
+  flex-shrink: 0;
+}
+
+.stage-body {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid #F7EFE8;
+}
+
+.stage-pet {
+  flex-shrink: 0;
+  margin-right: 20rpx;
+}
+
+.stage-desc {
+  flex: 1;
+  font-size: 24rpx;
+  color: #6E5A4D;
+  line-height: 1.6;
+}
+
+.footnote {
+  font-size: 20rpx;
+  color: #B09E92;
+  text-align: center;
+  line-height: 1.7;
+  margin-top: 20rpx;
+}

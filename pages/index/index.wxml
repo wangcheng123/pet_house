@@ -1,0 +1,188 @@
+<!--index.wxml-->
+<navigation-bar title="萌宠小屋" back="{{false}}" color="#4A3B32" background="#FFF6EE"></navigation-bar>
+
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page">
+
+    <!-- 创建萌宠 -->
+    <view wx:if="{{!pet}}" class="card create-card">
+      <image class="create-emoji" src="{{icon.paw}}" mode="aspectFit"></image>
+      <view class="create-title">领养一只萌宠吧</view>
+      <view class="create-sub">给它起个名字，选一个喜欢的模样</view>
+
+      <input class="name-input" placeholder="比如：团子" placeholder-class="placeholder" maxlength="12" value="{{newName}}" bindinput="onNameInput" />
+
+      <view class="type-list">
+        <view wx:for="{{types}}" wx:key="key" class="type-item {{newType === item.key ? 'active' : ''}}" data-type="{{item.key}}" bindtap="onTypeTap">
+          <image class="type-image" src="{{item.image}}" mode="aspectFit"></image>
+          <text class="type-name">{{item.name}}</text>
+          <text class="type-desc">{{item.desc}}</text>
+        </view>
+      </view>
+
+      <button class="primary-btn" hover-class="primary-btn-hover" bindtap="onCreate">创造萌宠</button>
+      <view class="create-hint">每小时饥饿和干净会各减 25 点，记得常回来看看它</view>
+    </view>
+
+    <!-- 萌宠主页 -->
+    <block wx:else>
+      <view class="card hero-card">
+        <view class="hero-top">
+          <view class="stage-tag">{{stageName}} · Lv.{{pet.stage}}</view>
+          <view class="mood-tag {{pet.condition !== 'healthy' ? 'sick' : ''}}">
+            <image class="mood-icon" src="{{moodIcon}}" mode="aspectFit"></image>
+            <text>{{moodText}}</text>
+          </view>
+        </view>
+
+        <view class="pet-photo-wrap">
+          <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
+          <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
+          <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
+          <view wx:if="{{emotionIcon}}" class="emotion-bubble {{pet.condition}}">
+            <image class="emotion-img" src="{{emotionIcon}}" mode="aspectFit"></image>
+          </view>
+          <view wx:if="{{animIcon}}" class="action-bubble">
+            <image class="action-bubble-icon" src="{{animIcon}}" mode="aspectFit"></image>
+            <text>{{animText}}</text>
+          </view>
+          <view wx:if="{{playEffect}}" class="play-effect">
+            <image class="particle p1" src="{{icon.star}}" mode="aspectFit"></image>
+            <image class="particle p2" src="{{icon.heart}}" mode="aspectFit"></image>
+            <image class="particle p3" src="{{icon.ball}}" mode="aspectFit"></image>
+            <image class="particle p4" src="{{icon.star}}" mode="aspectFit"></image>
+          </view>
+          <view wx:if="{{showDirt}}" class="dirt-layer">
+            <view class="dirt d1"></view>
+            <view class="dirt d2"></view>
+            <view class="dirt d3"></view>
+          </view>
+          <view wx:if="{{showHunger}}" class="hunger-layer">
+            <image class="hunger-bubble h1" src="{{icon.food}}" mode="aspectFit"></image>
+            <image class="hunger-bubble h2" src="{{icon.thought}}" mode="aspectFit"></image>
+          </view>
+          <view wx:if="{{pet.traveling}}" class="travel-badge">
+            <image class="travel-badge-icon" src="{{icon.bag}}" mode="aspectFit"></image>
+            <text>旅行中 · 还剩 {{travelMinutes}} 分钟</text>
+          </view>
+        </view>
+
+        <view wx:if="{{stateChips.length > 0}}" class="state-chips">
+          <view wx:for="{{stateChips}}" wx:key="text" class="state-chip {{pet.condition}}">
+            <image class="chip-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text>{{item.text}}</text>
+          </view>
+        </view>
+
+        <view class="pet-name">{{pet.name}}</view>
+        <view class="pet-sub">{{pet.typeName}} · 已陪伴 {{pet.days}} 天</view>
+
+        <view class="hero-links">
+          <view class="hero-link hero-link-voice" bindtap="onPlayVoice">
+            <image class="hero-link-icon" src="{{icon.paw}}" mode="aspectFit"></image>
+            <text>听它说话</text>
+          </view>
+          <view class="hero-link" bindtap="onGoGallery">
+            <image class="hero-link-icon" src="{{icon.seed}}" mode="aspectFit"></image>
+            <text>成长图鉴</text>
+          </view>
+          <view class="hero-link" bindtap="onGoGuide">
+            <image class="hero-link-icon" src="{{icon.thought}}" mode="aspectFit"></image>
+            <text>玩法说明</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{pet.condition === 'major'}}" class="sick-banner major">
+        <image class="banner-icon" src="{{icon.pain}}" mode="aspectFit"></image>
+        <text>{{pet.name}} 大病了！只能先吃药，其他照顾功能已隐藏</text>
+      </view>
+      <view wx:elif="{{pet.condition === 'minor'}}" class="sick-banner minor">
+        <image class="banner-icon" src="{{icon.sad}}" mode="aspectFit"></image>
+        <text>{{pet.name}} 有点小病（某一项低于 50），投喂或洗澡帮它恢复</text>
+      </view>
+
+      <view wx:if="{{warnings.length > 0}}" class="warning-box">
+        <view wx:for="{{warnings}}" wx:key="*this" class="warning-line">• {{item}}</view>
+      </view>
+
+      <view class="section-title">状态面板</view>
+      <view class="stats-grid">
+        <view wx:for="{{stats}}" wx:key="label" class="stat-card">
+          <view class="stat-head">
+            <image class="stat-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text class="stat-label">{{item.label}}</text>
+            <text class="stat-value">{{item.value}}</text>
+          </view>
+          <view class="bar-bg"><view class="bar-fill" style="{{item.bar}}"></view></view>
+          <view wx:if="{{item.low}}" class="stat-low">偏低</view>
+        </view>
+      </view>
+
+      <view class="section-title">照顾它</view>
+      <view class="action-grid">
+        <block wx:if="{{showMedicine}}">
+          <view class="action-item" data-action="medicine" bindtap="handleAction">
+            <view class="action-icon mint"><image src="{{icon.med}}" mode="aspectFit"></image></view>
+            <text class="action-name">吃药</text>
+            <text class="action-desc">大病专用</text>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="action-item {{pet.traveling ? 'disabled' : ''}}" data-action="feed" bindtap="handleAction">
+            <view class="action-icon peach"><image src="{{icon.food}}" mode="aspectFit"></image></view>
+            <text class="action-name">投喂</text>
+            <text class="action-desc">饥饿 +25 · 撒娇</text>
+          </view>
+          <view class="action-item {{pet.traveling ? 'disabled' : ''}}" data-action="bath" bindtap="handleAction">
+            <view class="action-icon blue"><image src="{{icon.soap}}" mode="aspectFit"></image></view>
+            <text class="action-name">洗澡</text>
+            <text class="action-desc">干净 +25 · 抖抖毛</text>
+          </view>
+          <view class="action-item {{pet.traveling || playCooldown > 0 ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
+            <view class="action-icon yellow"><image src="{{icon.ball}}" mode="aspectFit"></image></view>
+            <text class="action-name">逗玩</text>
+            <text wx:if="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
+            <text wx:else class="action-desc">各 -5 · 还可玩 {{playRemaining}} 次</text>
+          </view>
+          <view class="action-item travel-item {{pet.traveling ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
+            <view class="action-icon purple"><image src="{{icon.bag}}" mode="aspectFit"></image></view>
+            <text class="action-name">出去旅行</text>
+            <text class="action-desc">1 小时 · 各 -25 · 成长 +5</text>
+          </view>
+        </block>
+      </view>
+
+      <view wx:if="{{pet.traveling}}" class="travel-card">
+        <view class="travel-title">
+          <image class="travel-title-icon" src="{{icon.bag}}" mode="aspectFit"></image>
+          <text>正在旅行中</text>
+        </view>
+        <view class="travel-text">所有照顾功能暂时禁用，预计 {{travelMinutes}} 分钟后回家。</view>
+        <view class="travel-text">旅行消耗饥饿和干净各 25 点，并增加 5 点成长值。</view>
+      </view>
+
+      <view class="card growth-card">
+        <view class="section-title inner">成长值</view>
+        <view class="growth-row">
+          <text class="growth-num">{{pet.growth}}</text>
+          <text class="growth-unit">/ 100 长大一点</text>
+        </view>
+        <view class="bar-bg tall"><view class="bar-fill green" style="width:{{growthProgress}}%"></view></view>
+        <view class="growth-hint">每天 +1，旅行 +5；当前阶段：{{stageName}}</view>
+      </view>
+
+      <view class="section-title">最近动态</view>
+      <view class="card log-card">
+        <view wx:for="{{logs}}" wx:key="id" class="log-item">
+          <text class="log-time">{{item.timeText}}</text>
+          <text class="log-text">{{item.text}}</text>
+        </view>
+      </view>
+
+      <button class="reset-btn" hover-class="reset-btn-hover" bindtap="onReset">重新领养</button>
+      <view class="footnote">规则：每小时饥饿/干净 -25、健康 -2；逗玩可 3 次，用完冷却 15 分钟</view>
+    </block>
+
+  </view>
+</scroll-view>

@@ -1,0 +1,100 @@
+.page {
+  padding: 24rpx 24rpx 80rpx;
+  box-sizing: border-box;
+}
+
+.scrollarea {
+  flex: 1;
+  overflow-y: hidden;
+}
+
+.card {
+  background: #FFFFFF;
+  border-radius: 32rpx;
+  padding: 32rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 10rpx 28rpx rgba(180, 130, 100, 0.10);
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #5D4A3E;
+}
+
+.section-title.inner {
+  margin: 0 0 18rpx;
+}
+
+.rule-line {
+  font-size: 24rpx;
+  color: #6E5A4D;
+  line-height: 1.9;
+}
+
+.action-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #F7EFE8;
+}
+
+.action-row:last-child {
+  border-bottom: none;
+}
+
+.action-icon-wrap {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 24rpx;
+  background: #FFF6EE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 18rpx;
+}
+
+.action-icon {
+  width: 52rpx;
+  height: 52rpx;
+}
+
+.action-info {
+  flex: 1;
+}
+
+.action-top {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+}
+
+.action-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #4A3B32;
+  margin-right: 14rpx;
+}
+
+.action-effect {
+  font-size: 22rpx;
+  color: #5B9A78;
+  font-weight: 700;
+}
+
+.action-note {
+  display: block;
+  font-size: 22rpx;
+  color: #A49185;
+  margin-top: 6rpx;
+  line-height: 1.5;
+}
+
+.footnote {
+  font-size: 20rpx;
+  color: #B09E92;
+  text-align: center;
+  margin-top: 20rpx;
+}

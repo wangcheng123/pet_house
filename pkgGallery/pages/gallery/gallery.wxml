@@ -1,0 +1,34 @@
+<!--gallery.wxml-->
+<navigation-bar title="成长图鉴" back="{{true}}" color="#4A3B32" background="#FFF6EE"></navigation-bar>
+
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page">
+
+    <view class="card hero-card">
+      <image class="hero-pet" src="{{petImage}}" mode="aspectFit"></image>
+      <view class="hero-title">{{petName}} 的成长之路</view>
+      <view class="hero-sub">当前成长值 {{totalGrowth}} · 已解锁 {{unlocked}} / {{stages.length}} 个阶段</view>
+      <view class="bar-bg tall"><view class="bar-fill green" style="width:{{totalGrowth % 100}}%"></view></view>
+    </view>
+
+    <view class="section-title">成长阶段</view>
+    <view wx:for="{{stages}}" wx:key="key" class="card stage-card {{item.unlocked ? '' : 'locked'}}">
+      <view class="stage-head">
+        <view class="stage-badge {{item.unlocked ? '' : 'dim'}}">
+          <text>Lv.{{item.index}}</text>
+        </view>
+        <view class="stage-meta">
+          <text class="stage-name">{{item.name}}</text>
+          <text class="stage-need">{{item.unlocked ? '已解锁' : '成长值达到 ' + item.need + ' 解锁'}}</text>
+        </view>
+        <view wx:if="{{item.current}}" class="stage-now">当前</view>
+      </view>
+      <view class="stage-body">
+        <image class="stage-pet" style="width:{{item.size}}rpx;height:{{item.size}}rpx;" src="{{petImage}}" mode="aspectFit"></image>
+        <text class="stage-desc">{{item.desc}}</text>
+      </view>
+    </view>
+
+    <view class="footnote">成长值每天 +1，旅行 +5；每满 100 长大一点</view>
+  </view>
+</scroll-view>
