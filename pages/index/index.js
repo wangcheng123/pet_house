@@ -599,6 +599,9 @@ Page({
     this.setData({ showTaskPanel: false })
   },
 
+  /** 空事件：拦截弹框内点击冒泡到遮罩，避免点选项/按钮时误关面板 */
+  noop: function () {},
+
   onTaskNameInput: function (event) {
     this.setData({ newTaskName: event.detail.value })
   },

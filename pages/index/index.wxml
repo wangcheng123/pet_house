@@ -238,25 +238,25 @@
         <view class="task-hint">左滑任务可删除 · 点「打卡」需从相册选一张图，传成功才算完成</view>
       </view>
 
-      <!-- 新增任务面板 -->
+      <!-- 新增任务面板：点遮罩关闭；面板内 catchtap 只拦冒泡，不关弹框 -->
       <view wx:if="{{showTaskPanel}}" class="task-panel-mask" bindtap="onCloseTaskPanel">
-        <view class="task-panel" catchtap="onCloseTaskPanel">
+        <view class="task-panel" catchtap="noop">
           <view class="task-panel-title">新增任务</view>
           <input class="task-panel-input" type="text" maxlength="12" placeholder="任务名称，如：练字打卡" value="{{newTaskName}}" bindinput="onTaskNameInput" focus="{{showTaskPanel}}" />
           <view class="task-panel-label">奖励类型</view>
           <view class="task-reward-picker">
-            <view class="task-reward-option {{newTaskReward === 'feed' ? 'active' : ''}}" data-reward="feed" bindtap="onTaskRewardPick">
+            <view class="task-reward-option {{newTaskReward === 'feed' ? 'active' : ''}}" data-reward="feed" catchtap="onTaskRewardPick">
               <image class="task-reward-icon" src="{{icon.food}}" mode="aspectFit"></image>
               <text>投喂一次</text>
             </view>
-            <view class="task-reward-option {{newTaskReward === 'bath' ? 'active' : ''}}" data-reward="bath" bindtap="onTaskRewardPick">
+            <view class="task-reward-option {{newTaskReward === 'bath' ? 'active' : ''}}" data-reward="bath" catchtap="onTaskRewardPick">
               <image class="task-reward-icon" src="{{icon.soap}}" mode="aspectFit"></image>
               <text>洗澡一次</text>
             </view>
           </view>
           <view class="task-panel-actions">
-            <view class="task-panel-btn cancel" bindtap="onCloseTaskPanel">取消</view>
-            <view class="task-panel-btn confirm" bindtap="onConfirmAddTask">确定添加</view>
+            <view class="task-panel-btn cancel" catchtap="onCloseTaskPanel">取消</view>
+            <view class="task-panel-btn confirm" catchtap="onConfirmAddTask">确定添加</view>
           </view>
         </view>
       </view>
