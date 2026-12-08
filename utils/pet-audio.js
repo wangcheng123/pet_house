@@ -23,6 +23,12 @@ var SCENES = {
     dog: '/assets/audio/dog_task.mp3',
     rabbit: '/assets/audio/cat_task.mp3'
   },
+  // 饿了（健康低于 50 时的饥饿提示）
+  hungry: {
+    cat: '/assets/audio/cat_hungry.mp3',
+    dog: '/assets/audio/dog_hungry.mp3',
+    rabbit: '/assets/audio/cat_hungry.mp3'
+  },
   // 生病求助（抚摸生病中的萌宠时）
   sick: {
     cat: '/assets/audio/cat_sick.mp3',
@@ -31,9 +37,15 @@ var SCENES = {
   },
   // 招呼语音（点击「听它说话」）
   hello: {
-    cat: '/assets/audio/cat_hello.mp3',
+    cat: '/assets/audio/cat_welcome.mp3',
     dog: '/assets/audio/dog_hello.mp3',
-    rabbit: '/assets/audio/cat_hello.mp3'
+    rabbit: '/assets/audio/cat_welcome.mp3'
+  },
+  // 肚子饿求助
+  hungry: {
+    cat: '/assets/audio/cat_hungry.mp3',
+    dog: '/assets/audio/dog_hungry.mp3',
+    rabbit: '/assets/audio/cat_hungry.mp3'
   },
   // 逗玩：三句随机轮换（按 type 解析后再抽）
   play: {
@@ -67,16 +79,38 @@ var currentSrc = ''
 var onEnded = null
 // 上次播到的逗玩下标，避免连续重复同一句
 var lastPlayIndex = -1
+// 有音频正在播放但还没结束
+var pending = false
+// 页面进过后台（打开相册等原生页面），音频可能被系统中断，
+// 下次播放时需要重建上下文，否则会出现「选图成功但没有声音」
+var interrupted = false
+// 播放失败后的重试次数，避免死循环
+var retried = 0
 
-function getContext() {
+function getContext(forceNew) {
+  if (forceNew) {
+    destroyContext()
+  }
   if (ctx) return ctx
   try {
-    // 短音频、播放频繁：WebAudio 底层延迟更低（基础库 2.19.0+）
-    ctx = wx.createInnerAudioContext({ useWebAudioImplement: true })
+    // 原生实现（不加 useWebAudioImplement）：兼容性最好，
+    // 从相册等原生页面返回后也不会出现「没有声音」的情况，代价是延迟略高
+    ctx = wx.createInnerAudioContext()
     ctx.onError(function (res) {
       console.warn('[pet-audio] 播放失败', res && res.errMsg)
+      // 从原生页面返回时最常见的坑：旧上下文已失效，play() 静默失败。
+      // 这里重建上下文并延迟重播一次。
+      if (pending && retried < 2) {
+        retried += 1
+        var src = currentSrc
+        setTimeout(function () {
+          replay(src)
+        }, 150)
+      }
     })
     ctx.onEnded(function () {
+      pending = false
+      retried = 0
       if (onEnded) {
         var cb = onEnded
         onEnded = null
@@ -90,13 +124,54 @@ function getContext() {
   }
 }
 
+/** 销毁当前音频上下文（重建前调用） */
+function destroyContext() {
+  if (!ctx) return
+  try {
+    ctx.stop()
+    ctx.destroy()
+  } catch (error) {
+    // 忽略销毁异常
+  }
+  ctx = null
+  currentSrc = ''
+  onEnded = null
+}
+
+/**
+ * 重新播放指定音频：重建上下文后从头播。
+ * 用于「被系统打断后恢复」和「播放失败重试」。
+ */
+function replay(src) {
+  if (!src) return false
+  var audio = getContext(true)
+  if (!audio) return false
+  pending = true
+  try {
+    audio.stop()
+    audio.src = src
+    currentSrc = src
+    audio.play()
+    return true
+  } catch (error) {
+    console.warn('[pet-audio] 重播失败', error)
+    pending = false
+    return false
+  }
+}
+
 function playSrc(src, callback) {
-  var audio = getContext()
+  // 上次播放被系统打断过：先重建上下文，保证这次真的有声音
+  var fresh = interrupted
+  interrupted = false
+  var audio = getContext(fresh)
   if (!audio) {
     if (callback) callback()
     return
   }
   onEnded = callback || null
+  pending = true
+  retried = 0
   try {
     // 换源时重新赋值，同源直接从头播放
     if (currentSrc !== src) {
@@ -109,9 +184,18 @@ function playSrc(src, callback) {
     audio.play()
   } catch (error) {
     console.warn('[pet-audio] 播放异常', error)
+    pending = false
     onEnded = null
     if (callback) callback()
   }
+}
+
+/**
+ * 页面进入后台时调用：记下「可能被打断」。
+ * 下一次播放会自动重建音频上下文。
+ */
+function markInterrupted() {
+  interrupted = true
 }
 
 /** 从数组里随机取一项，尽量避开上一次 */
@@ -166,16 +250,10 @@ function playPlay(type, callback) {
 
 /** 页面卸载时释放音频资源，避免内存泄漏 */
 function destroy() {
-  if (!ctx) return
-  try {
-    ctx.stop()
-    ctx.destroy()
-  } catch (error) {
-    // 忽略销毁异常
-  }
-  ctx = null
-  currentSrc = ''
-  onEnded = null
+  destroyContext()
+  pending = false
+  interrupted = false
+  retried = 0
   lastPlayIndex = -1
 }
 
@@ -183,6 +261,12 @@ module.exports = {
   play: play,
   playPlay: playPlay,
   PLAY_LINES: PLAY_LINES,
+  markInterrupted: markInterrupted,
+  /** 播放指定音频文件（如小动物的求喂/吃饱语音） */
+  playFile: function (src, callback) {
+    if (!src) return
+    playSrc(src, callback)
+  },
   playHello: function (type) {
     play('hello', type)
   },

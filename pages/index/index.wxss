@@ -232,13 +232,37 @@ page {
   position: absolute;
   z-index: 3;
   transform: translate(-50%, -50%);
-  pointer-events: none;
+  /* 可以点击小动物：点它求喂 / 吃饱后回应 */
+  pointer-events: auto;
 }
 
 .gift-animal-img {
   width: 64rpx;
   height: 64rpx;
   display: block;
+}
+
+/* 小动物头顶的「投喂」气泡 */
+.gift-feed-bubble {
+  position: absolute;
+  left: 50%;
+  top: -52rpx;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #FFB36B 0%, #FF9068 100%);
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6rpx 16rpx rgba(150, 85, 45, 0.28);
+  animation: gift-bubble-float 1.8s ease-in-out infinite;
+}
+
+@keyframes gift-bubble-float {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -6rpx; }
 }
 
 /* 地面礼物（青蛙）：贴地毯，轻轻上下浮动，不左右甩 */
@@ -251,9 +275,10 @@ page {
   animation: gift-float 3.6s ease-in-out infinite;
 }
 
-/* 发夹落在地上：横向长条，比方形小动物更宽更矮；静止不摇摆 */
+/* 静止礼物（发夹/瓢虫/蜗牛等）：无动画；覆盖 ground 的跳动 */
+.gift-static,
 .gift-clip-ground {
-  animation: none;
+  animation: none !important;
 }
 
 .gift-clip-ground .gift-animal-img {
@@ -283,6 +308,115 @@ page {
   margin: 0 auto;
   z-index: 2;
 }
+
+/* 健康低于 50：宠物头上的 yunyun 星星光环（饥饿提示） */
+.hungry-halo {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  width: 214rpx;
+  height: 189rpx;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  animation: hungry-halo-float 2.4s ease-in-out infinite;
+}
+
+@keyframes hungry-halo-float {
+  0%, 100% { margin-top: 0; transform: translateX(-50%) rotate(-3deg); }
+  50% { margin-top: -10rpx; transform: translateX(-50%) rotate(3deg); }
+}
+
+/* 70 级：宠物右下角的蛋 */
+.pet-egg {
+  position: absolute;
+  right: 18%;
+  bottom: 68rpx;
+  width: 120rpx;
+  height: 140rpx;
+  z-index: 3;
+  /* 蛋可以点击：晃动 + 播放生日语音 */
+  pointer-events: auto;
+  animation: pet-egg-bob 2.6s ease-in-out infinite;
+}
+
+@keyframes pet-egg-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8rpx) rotate(2deg); }
+}
+
+/* 点击蛋：左右晃动一下 */
+.pet-egg.pet-egg-shake {
+  animation: pet-egg-shake 0.65s ease-in-out;
+}
+
+@keyframes pet-egg-shake {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  15% { transform: translateY(-4rpx) rotate(-14deg); }
+  35% { transform: translateY(0) rotate(12deg); }
+  55% { transform: translateY(-4rpx) rotate(-10deg); }
+  75% { transform: translateY(0) rotate(8deg); }
+}
+
+/* 80 级：蛋进入待孵化状态——持续发光晃动，提示点击 */
+.pet-egg.pet-egg-ready {
+  animation: pet-egg-ready 1.2s ease-in-out infinite;
+}
+
+@keyframes pet-egg-ready {
+  0%, 100% { transform: rotate(0deg) scale(1); filter: brightness(1); }
+  25% { transform: rotate(-10deg) scale(1.05); filter: brightness(1.2); }
+  50% { transform: rotate(10deg) scale(1.08); filter: brightness(1.35); }
+  75% { transform: rotate(-6deg) scale(1.05); filter: brightness(1.2); }
+}
+
+/* 80 级：蛋孵化——剧烈晃动、发光、上浮消失 */
+.pet-egg.pet-egg-hatching {
+  animation: pet-egg-hatch 2.2s ease-in forwards;
+}
+
+@keyframes pet-egg-hatch {
+  0% { transform: rotate(0deg) scale(1); opacity: 1; }
+  10% { transform: rotate(-18deg) scale(1.06); }
+  20% { transform: rotate(18deg) scale(1.06); }
+  30% { transform: rotate(-18deg) scale(1.08); }
+  40% { transform: rotate(18deg) scale(1.08); }
+  50% { transform: rotate(-14deg) scale(1.1); }
+  60% { transform: rotate(14deg) scale(1.12); }
+  72% { transform: rotate(0deg) scale(1.3); filter: brightness(1.6); }
+  100% { transform: translateY(-70rpx) scale(0.2); opacity: 0; }
+}
+
+.hatch-light {
+  position: absolute;
+  right: 13%;
+  bottom: 60rpx;
+  width: 160rpx;
+  height: 180rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 170, 0.95) 0%, rgba(255, 200, 120, 0.45) 48%, rgba(255, 200, 120, 0) 75%);
+  z-index: 5;
+  pointer-events: none;
+  animation: hatch-light 2.2s ease-out forwards;
+}
+
+@keyframes hatch-light {
+  0% { opacity: 0; transform: scale(0.4); }
+  25% { opacity: 1; transform: scale(1); }
+  70% { opacity: 0.9; transform: scale(1.4); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+
+/* 待孵化态的光晕：持续呼吸脉冲 */
+.hatch-light.hatch-light-ready {
+  animation: hatch-light-ready 1.6s ease-in-out infinite;
+}
+
+@keyframes hatch-light-ready {
+  0%, 100% { opacity: 0.4; transform: scale(0.85); }
+  50% { opacity: 0.95; transform: scale(1.15); }
+}
+
 
 .pet-photo.unwell {
   filter: grayscale(0.3);
@@ -1394,13 +1528,19 @@ page {
 .dead-mode .task-row,
 .dead-mode .task-do-btn,
 .dead-mode .task-add-btn,
+.dead-mode .task-delete,
+.dead-mode .gift-animal,
+.dead-mode .hero-link,
+.dead-mode .task-panel-mask,
+.dead-mode .task-panel,
 .dead-mode .play-effect {
   pointer-events: none;
 }
 
 .dead-mode .action-item,
 .dead-mode .task-do-btn,
-.dead-mode .task-add-btn {
+.dead-mode .task-add-btn,
+.dead-mode .hero-link {
   opacity: 0.45;
 }
 

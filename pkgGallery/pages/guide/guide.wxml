@@ -7,7 +7,8 @@
     <view class="card">
       <view class="section-title inner">时间流逝</view>
       <view class="rule-line">· 每天固定：饥饿 -10、干净 -10</view>
-      <view class="rule-line">· 每天固定：成长值 +20，满 100 长大一点</view>
+      <view class="rule-line">· 每天固定：成长值 +50，每 100 成长升 1 级</view>
+      <view class="rule-line">· 10 级背书包、20 级成年，之后每 10 级换一个阶段，70 级会出现一颗蛋</view>
       <view class="rule-line">· 健康 = 100 - 0.5 × (100 - 饥饿) - 0.5 × (100 - 干净)</view>
       <view class="rule-line">· 饥饿和干净都在 100 时健康 100，两项归零健康也归零</view>
     </view>
@@ -45,7 +46,7 @@
 
     <view class="card">
       <view class="section-title inner">小提示</view>
-      <view class="rule-line">· 旅行期间不能投喂、洗澡、逗玩，2 小时后自动回家，每天最多 2 次</view>
+      <view class="rule-line">· 旅行期间仍可投喂和吃药，洗澡/逗玩暂时禁用，2 小时后自动回家，次数不限</view>
       <view class="rule-line">· 旅行回家会随机带回礼物：发夹、青蛙落地上，蝴蝶、蜻蜓飞天上，凌晨自动清理</view>
       <view class="rule-line">· 投喂/洗澡次数默认为 0，只能靠完成任务获得，每天 0 点清零</view>
       <view class="rule-line">· 逗玩很费精力，别一口气玩完，注意冷却时间</view>

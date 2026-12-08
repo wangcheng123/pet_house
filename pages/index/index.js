@@ -2,8 +2,25 @@
 var store = require('../../utils/pet-store.js')
 var petAudio = require('../../utils/pet-audio.js')
 
-var STAGE_NAMES = ['幼崽', '小可爱', '小少年', '大孩子', '成年萌宠', '传说萌宠']
+// 每 100 成长升 1 级；每 10 级换一个阶段形象（阶段名与等级段对应）
+// 10 级背书包、20 级成年，之后每个阶段再升 10 级，70 级出现蛋
+var STAGE_NAMES = ['幼崽', '小可爱', '成年萌宠', '传说萌宠', '星光萌宠', '月亮萌宠', '太阳萌宠', '星辰萌宠']
+var STAGE_STEP = 10
+var EGG_STAGE = 70
 var DAY = 24 * 60 * 60 * 1000
+
+/** 等级 → 阶段下标（1-9 级幼崽，10-19 级小可爱，20-29 级成年萌宠，依次每 10 级一档） */
+function stageIndexOf(stage) {
+  var index = Math.floor(Math.max(1, stage) / STAGE_STEP)
+  return Math.min(index, STAGE_NAMES.length - 1)
+}
+
+/** 等级 → 宠物形象：10 级背书包，20 级成年，之后沿用成年形象 */
+function petImageOf(type, stage) {
+  if (stage >= 20) return '/assets/pets/adult_' + type + '.png'
+  if (stage >= 10) return '/assets/pets/school_' + type + '.png'
+  return '/assets/pets/' + type + '.png'
+}
 
 // 本地图标资源（不依赖系统 emoji 字体，避免部分设备/编辑器显示成方框）
 var ICON = {
@@ -36,6 +53,8 @@ var ANIM = {
   play: { cls: 'anim-spin', icon: ICON.ball, text: '转圈圈' },
   travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' },
   pet: { cls: 'anim-pulse', icon: ICON.heart, text: '嘿嘿～' },
+  // 健康低于 50 时改成饥饿提示：头上冒星星，摸它会说饿
+  hungry: { cls: 'anim-pulse', icon: ICON.food, text: '饿啦，投喂我～' },
   // 生病时摸它：不给「嘿嘿」这种开心气泡，换成求助
   sick: { cls: 'anim-pulse', icon: ICON.pain, text: '帮帮我…' },
   task: { cls: 'anim-jump', icon: ICON.star, text: '你真棒！' }
@@ -99,6 +118,16 @@ Page({
     playGif: false,
     playTalk: '',
     showSickGif: false,
+    // 健康低于 50：宠物头上的 yunyun 星星光环（饥饿提示）
+    showHungryHalo: false,
+    // 70 级：宠物右下角出现一颗蛋
+    showEgg: false,
+    // 点蛋时的左右晃动状态
+    eggShaking: false,
+    // 80 级蛋孵化特效
+    eggHatching: false,
+    // 80 级蛋进入「待孵化」状态（发光晃动，等用户点击）
+    eggReady: false,
     animClass: '',
     animIcon: '',
     animText: '',
@@ -108,7 +137,8 @@ Page({
     quota: { feed: 0, bath: 0 },
     gifts: [],
     giftAnimals: [],
-    travelLeft: 2,
+    // 当前点开投喂气泡的小动物 id（纯 UI 状态，不写进存档）
+    activeFeedGiftId: '',
     // 健康归零后进入死亡态：界面灰暗、所有操作禁用
     dead: false,
     rule: {
@@ -133,6 +163,9 @@ Page({
 
   onHide: function () {
     this.clearTimer()
+    // 进入后台（打开相册等原生页面）时微信会中断音频，
+    // 标记一下，返回后第一次播声音会自动重建音频上下文
+    petAudio.markInterrupted()
   },
 
   onUnload: function () {
@@ -219,7 +252,9 @@ Page({
         pet: null, logs: [], warnings: [], showMedicine: false,
         emotionIcon: '', stateAnimClass: '', stateChips: [],
         showDirt: false, showHunger: false, playCooldown: 0, playRemaining: 3,
-        playGif: false, showSickGif: false, moodIcon: '', moodText: '', dead: false,
+        playGif: false, showSickGif: false, showHungryHalo: false, showEgg: false,
+        eggShaking: false, eggHatching: false, eggReady: false,
+        moodIcon: '', moodText: '', dead: false,
         playTalk: '', playEffect: false
       })
       return
@@ -228,7 +263,8 @@ Page({
     var now = Date.now()
     var type = store.typeInfo(pet.type)
     var viewPet = Object.assign({}, pet, {
-      image: type.image,
+      // 10 级背书包、20 级成年，形象随等级变化
+      image: petImageOf(pet.type, pet.stage),
       typeName: type.name,
       playGifSrc: '/assets/gifs/' + pet.type + '-play.gif',
       sickGifSrc: '/assets/gifs/' + pet.type + '-sick.gif',
@@ -252,8 +288,7 @@ Page({
     } else if (condition === 'major') {
       warnings.push('大病了！快吃药，再投喂/洗澡')
     } else if (condition === 'minor') {
-      if (pet.hunger < 50) warnings.push('有点小病，快投喂')
-      if (pet.clean < 50) warnings.push('有点小病，快洗澡')
+      warnings.push('饿肚子啦！点它听它说，再做任务赚投喂次数')
     }
 
     var moodIcon = ICON.happy
@@ -270,20 +305,24 @@ Page({
       moodText = '大病中'
       emotionIcon = ICON.pain
     } else if (condition === 'minor') {
-      moodIcon = ICON.sad
-      moodText = '有点小病'
-      emotionIcon = ICON.sad
+      moodIcon = ICON.food
+      moodText = '饿肚子啦'
+      emotionIcon = ICON.food
     }
 
     var stateChips = []
-    if (condition !== 'healthy' && !pet.dead && !pet.traveling) {
-      if (pet.hunger < 50) stateChips.push({ icon: ICON.food, text: '饿肚子' })
-      if (pet.clean < 50) stateChips.push({ icon: ICON.bubble, text: '脏兮兮' })
-      if (pet.health < 50) stateChips.push({ icon: ICON.med, text: '没精神' })
-      if (condition === 'major') stateChips.push({ icon: ICON.pill, text: '需要吃药' })
+    if (!pet.dead && !pet.traveling) {
+      if (condition === 'minor') {
+        // 健康低于 50 改成饥饿提示，不再显示「小病 / 没精神」
+        stateChips.push({ icon: ICON.food, text: '饿肚子' })
+      } else if (condition === 'major') {
+        if (pet.clean < 50) stateChips.push({ icon: ICON.bubble, text: '脏兮兮' })
+        stateChips.push({ icon: ICON.med, text: '没精神' })
+        stateChips.push({ icon: ICON.pill, text: '需要吃药' })
+      }
     }
-    var stateAnimClass = condition === 'major' ? 'state-major' : (condition === 'minor' ? 'state-minor' : '')
-    var stageIndex = Math.min(pet.stage - 1, STAGE_NAMES.length - 1)
+    var stateAnimClass = condition === 'major' ? 'state-major' : ''
+    var stageIndex = stageIndexOf(pet.stage)
     // 舞台更大：幼年就足够醒目，成长继续加大
     var size = Math.min(380, 300 + (pet.stage - 1) * 20)
 
@@ -297,25 +336,33 @@ Page({
       growthProgress: pet.growth % 100,
       travelMinutes: store.remainingMinutes(pet),
       dead: !!pet.dead,
+      // 死亡瞬间收起可能还开着的任务面板
+      showTaskPanel: !pet.dead && this.data.showTaskPanel,
       showMedicine: condition === 'major' && !pet.dead,
       emotionIcon: emotionIcon,
       stateAnimClass: pet.dead ? '' : stateAnimClass,
       stateChips: stateChips,
       showDirt: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.clean < 50,
       showHunger: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.hunger < 50,
-      showSickGif: condition !== 'healthy' && !pet.dead && !pet.traveling,
+      showSickGif: condition === 'major' && !pet.dead && !pet.traveling,
+      // 只要健康低于 50 就显示：旅行中、大病中也一样，不再只看 minor
+      showHungryHalo: pet.health < 50 && !pet.dead,
+      // 70 级后在宠物右下角放一颗蛋（旅行/死亡时不出现）
+      showEgg: pet.stage >= EGG_STAGE && !pet.dead && !pet.traveling,
+      // 80 级：蛋进入待孵化状态，只出效果，等用户点击后再消失
+      eggReady: pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling,
       playCooldown: store.playCooldownMinutes(pet),
       playRemaining: store.playRemaining(pet),
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
       gifts: pet.gifts || [],
       giftAnimals: pet.gifts || [],
-      travelLeft: store.travelRemaining(pet),
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
       photoStyle: 'width:' + size + 'rpx;height:' + size + 'rpx;'
     })
+
   },
 
   onNameInput: function (event) {
@@ -625,6 +672,52 @@ Page({
   },
 
   /**
+   * 点击旅行带回的小动物：
+   * 没投喂过时播「求喂」语音，并在头顶显示投喂气泡；
+   * 投喂过之后播「吃饱了」语音，不再显示气泡。
+   */
+  onGiftTap: function (event) {
+    if (this.blockIfDead()) return
+    var id = event.currentTarget.dataset.id
+    if (!id) return
+    var gifts = this.data.giftAnimals || []
+    var gift = null
+    for (var i = 0; i < gifts.length; i++) {
+      if (gifts[i] && gifts[i].id === id) {
+        gift = gifts[i]
+        break
+      }
+    }
+    if (!gift) return
+    // 小发夹不是小动物，不需要投喂：不播求喂语音，也不出投喂气泡
+    if (store.NO_FEED_GIFTS[id]) {
+      wx.showToast({ title: gift.name + '不用吃东西呀', icon: 'none' })
+      this.setData({ activeFeedGiftId: '' })
+      return
+    }
+
+    petAudio.playFile(gift.fed ? '/assets/audio/baole.mp3' : '/assets/audio/qiumi.mp3')
+    this.setData({ activeFeedGiftId: gift.fed ? '' : id })
+  },
+
+  /**
+   * 点小动物头顶的「投喂」气泡：消耗 1 次投喂次数，并标记它已吃饱。
+   */
+  onGiftFeed: function (event) {
+    if (this.blockIfDead()) return
+    var id = event.currentTarget.dataset.id
+    if (!id) return
+    var result = store.feedGift(id)
+    wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
+    if (result.ok) {
+      // 投喂成功立刻播「饱了」，之后再点这只小动物也是这段
+      petAudio.playFile('/assets/audio/baole.mp3')
+      this.setData({ activeFeedGiftId: '' })
+      this.refresh()
+    }
+  },
+
+  /**
    * 点击宠物：播「摸摸小脑袋」语音，并给一个轻轻晃动的反馈动画。
    */
   onPetTap: function () {
@@ -632,10 +725,13 @@ Page({
     var pet = this.data.pet
     if (!pet) return
     var that = this
-    // 生病时摸它，说的是求助而不是撒娇——同一处抚摸，两种回应
-    var sick = pet.condition !== 'healthy'
-    var scene = sick ? 'sick' : 'touch'
-    var icon = sick ? ICON.pain : ICON.heart
+    // 健康低于 50 改成饥饿提示：播饥饿语音；大病仍播求助；健康才撒娇
+    var condition = pet.condition
+    // 健康低于 50 一律播饥饿语音（含大病、旅行中）
+    var hungry = pet.health < 50
+    var sick = !hungry && condition === 'major'
+    var scene = hungry ? 'hungry' : (sick ? 'sick' : 'touch')
+    var icon = hungry ? ICON.food : (sick ? ICON.pain : ICON.heart)
     // 连点时打断上一句，避免语音叠着播
     petAudio.play(scene, pet.type, function () {
       that.setData({ tapIcon: '' })
@@ -644,9 +740,9 @@ Page({
     if (this.tapTimer) clearTimeout(this.tapTimer)
     this.tapTimer = setTimeout(function () {
       that.setData({ tapIcon: '' })
-    }, sick ? 3000 : 1600)
-    // 生病时不弹「嘿嘿～」的开心气泡，换成求助气泡
-    this.playAnim(sick ? ANIM.sick : ANIM.pet)
+    }, sick ? 3000 : (hungry ? 2600 : 1600))
+    // 饥饿/生病时不弹「嘿嘿～」的开心气泡
+    this.playAnim(hungry ? ANIM.hungry : (sick ? ANIM.sick : ANIM.pet))
   },
 
   /**
@@ -680,11 +776,65 @@ Page({
   },
 
   onGoGallery: function () {
+    if (this.blockIfDead()) return
     wx.navigateTo({ url: '/pkgGallery/pages/gallery/gallery' })
   },
 
   onGoGuide: function () {
+    if (this.blockIfDead()) return
     wx.navigateTo({ url: '/pkgGallery/pages/guide/guide' })
+  },
+
+  /** 点击蛋：80 级待孵化时点击孵化消失；普通状态点一下晃动 + 播放生日语音 */
+  onEggTap: function () {
+    if (this.blockIfDead()) return
+
+    // 80 级待孵化：点击 → 孵化消失 → 弹窗重新领养
+    if (this.data.eggReady) {
+      if (this.hatchTriggered) return
+      this.hatchTriggered = true
+      store.markEggHatched()
+      var that = this
+      this.setData({ eggReady: false, eggShaking: false, eggHatching: true })
+      setTimeout(function () {
+        wx.showModal({
+          title: '蛋孵化啦！',
+          content: '陪你走到 80 级的萌宠要启程了，重新领养一只新萌宠吧。',
+          confirmText: '重新领养',
+          showCancel: false,
+          success: function () {
+            that.setData({ eggHatching: false })
+            that.resetPet()
+          }
+        })
+      }, 2200)
+      return
+    }
+
+    // 普通（70 级）的蛋：点一下晃动 + 生日语音
+    if (this.eggShakeTimer) clearTimeout(this.eggShakeTimer)
+    this.setData({ eggShaking: true })
+    petAudio.playFile('/assets/audio/birthday.mp3')
+    var that2 = this
+    this.eggShakeTimer = setTimeout(function () {
+      that2.setData({ eggShaking: false })
+      that2.eggShakeTimer = null
+    }, 650)
+  },
+
+  /** 清空存档回到领养页：手动重新领养与 80 级孵化共用 */
+  resetPet: function () {
+    var that = this
+    store.reset()
+    that.setData({
+      newName: '', newType: 'cat',
+      animClass: '', animIcon: '', animText: '',
+      tapIcon: '', taskIcon: '',
+      eggShaking: false, eggHatching: false, eggReady: false,
+      activeFeedGiftId: ''
+    })
+    that.hatchTriggered = false
+    that.refresh()
   },
 
   onReset: function () {
@@ -694,15 +844,7 @@ Page({
       content: '会清空当前萌宠和所有记录，确定吗？',
       confirmColor: '#F08080',
       success: function (res) {
-        if (res.confirm) {
-          store.reset()
-          that.setData({
-            newName: '', newType: 'cat',
-            animClass: '', animIcon: '', animText: '',
-            tapIcon: '', taskIcon: ''
-          })
-          that.refresh()
-        }
+        if (res.confirm) that.resetPet()
       }
     })
   }

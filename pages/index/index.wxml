@@ -29,7 +29,7 @@
       <view class="card hero-card">
         <view class="pet-photo-wrap" bindtap="onPetTap">
           <!-- 小屋舞台背景：纯背景，宠物与气泡叠在上层 -->
-          <image class="stage-bg" src="/assets/bg/home-stage.png" mode="scaleToFill"></image>
+          <image class="stage-bg" src="/assets/bg/home-stage.jpg" mode="scaleToFill"></image>
           <!-- 状态角标叠在背景上 -->
           <view class="hero-top">
             <view class="stage-tag">{{stageName}} · Lv.{{pet.stage}}</view>
@@ -38,13 +38,25 @@
               <text>{{moodText}}</text>
             </view>
           </view>
-          <!-- 旅行带回来的礼物：发夹/青蛙落地上，蝴蝶/蜻蜓飞天上，位置随机不重叠 -->
-          <view wx:for="{{giftAnimals}}" wx:key="index" class="gift-animal gift-animal-{{item.zone}} {{item.id === 'clip' ? 'gift-clip-ground' : ''}}" style="left:{{item.x}}%;top:{{item.y}}%;">
+          <!-- 旅行礼物：ground 落地毯（anim=none 不动画），sky 飞天上；位置不重叠 -->
+          <view wx:for="{{giftAnimals}}" wx:key="id"
+                class="gift-animal gift-animal-{{item.zone}} {{item.anim === 'none' ? 'gift-static' : ''}}"
+                style="left:{{item.x}}%;top:{{item.y}}%;"
+                catchtap="onGiftTap" data-id="{{item.id}}">
+            <view wx:if="{{activeFeedGiftId === item.id && !item.fed}}"
+                  class="gift-feed-bubble"
+                  catchtap="onGiftFeed"
+                  data-id="{{item.id}}">投喂</view>
             <image class="gift-animal-img" src="{{item.image}}" mode="aspectFit"></image>
           </view>
           <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
           <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
           <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
+          <image wx:if="{{showHungryHalo}}" class="hungry-halo" src="/assets/icons/yunyun.png" mode="aspectFit"></image>
+          <!-- 70 级：蛋可点；80 级：待孵化发光晃动，点击后孵化消失 -->
+          <image wx:if="{{showEgg}}" class="pet-egg {{eggReady ? 'pet-egg-ready' : ''}} {{eggShaking ? 'pet-egg-shake' : ''}} {{eggHatching ? 'pet-egg-hatching' : ''}}"
+                 catchtap="onEggTap" src="/assets/eggs/egg.png" mode="aspectFit"></image>
+          <view wx:if="{{eggReady || eggHatching}}" class="hatch-light {{eggReady ? 'hatch-light-ready' : ''}}"></view>
           <view wx:if="{{playTalk}}" class="talk-bubble">{{playTalk}}</view>
           <view wx:if="{{tapIcon}}" class="voice-bubble voice-bubble-tap">
             <image class="voice-bubble-icon" src="{{tapIcon}}" mode="aspectFit"></image>
@@ -111,13 +123,13 @@
         <text>{{pet.name}} 大病了（健康低于 20）！只能先吃药，其他照顾功能已隐藏</text>
       </view>
       <view wx:elif="{{pet.condition === 'minor'}}" class="sick-banner minor">
-        <image class="banner-icon" src="{{icon.sad}}" mode="aspectFit"></image>
-        <text>{{pet.name}} 有点小病（健康低于 50），投喂或洗澡帮它恢复</text>
+        <image class="banner-icon" src="{{icon.food}}" mode="aspectFit"></image>
+        <text>{{pet.name}} 饿肚子啦（健康低于 50）！点它听它说，做完任务投喂它</text>
       </view>
 
-      <view wx:if="{{warnings.length > 0}}" class="warning-box">
+      <!-- <view wx:if="{{warnings.length > 0}}" class="warning-box">
         <view wx:for="{{warnings}}" wx:key="*this" class="warning-line">• {{item}}</view>
-      </view>
+      </view> -->
 
       <view class="section-title">状态面板</view>
       <view class="stats-grid">
@@ -142,7 +154,7 @@
           </view>
         </block>
         <block wx:else>
-          <view class="action-item {{pet.traveling || quota.feed <= 0 ? 'disabled' : ''}}" data-action="feed" bindtap="handleAction">
+          <view class="action-item {{quota.feed <= 0 ? 'disabled' : ''}}" data-action="feed" bindtap="handleAction">
             <view class="action-quota-bubble {{quota.feed <= 0 ? 'empty' : ''}}">
               <text class="action-quota-num">{{quota.feed}}</text>
               <text class="action-quota-unit">次</text>
@@ -167,11 +179,10 @@
             <text wx:elif="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
             <text wx:else class="action-desc">各 -5 · 还可玩 {{playRemaining}} 次</text>
           </view>
-          <view class="action-item travel-item {{pet.traveling || travelLeft <= 0 ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
+          <view class="action-item travel-item {{pet.traveling ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
             <view class="action-icon purple"><image src="{{icon.bag}}" mode="aspectFit"></image></view>
             <text class="action-name">出去旅行</text>
-            <text wx:if="{{travelLeft > 0}}" class="action-desc">成长 +5 · 剩 {{travelLeft}} 次</text>
-            <text wx:else class="action-desc action-desc-off">今日次数用完</text>
+            <text class="action-desc">成长 +5 · 不限次</text>
           </view>
         </block>
       </view>
@@ -181,7 +192,7 @@
           <image class="travel-title-icon" src="{{icon.bag}}" mode="aspectFit"></image>
           <text>正在旅行中</text>
         </view>
-        <view class="travel-text">所有照顾功能暂时禁用，预计 {{travelMinutes}} 分钟后回家。</view>
+        <view class="travel-text">旅行中仍可投喂（含带回的小动物），洗澡和逗玩暂时禁用，预计 {{travelMinutes}} 分钟后回家。</view>
         <view class="travel-text">旅行消耗饥饿和干净各 25 点，并增加 5 点成长值。</view>
         <view class="travel-text">回家时可能会带回一个小礼物哦～</view>
       </view>

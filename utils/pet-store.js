@@ -5,7 +5,6 @@ var STORAGE_KEY = 'pet_game_v1'
 var HOUR = 60 * 60 * 1000
 var DAY = 24 * HOUR
 var TRAVEL_DURATION = 2 * HOUR
-var TRAVEL_LIMIT = 2
 var MINOR_LINE = 50
 var MAJOR_LINE = 20
 // 吃药后饥饿/干净补到的值，健康会回到该值并脱离大病（>MAJOR_LINE）
@@ -15,10 +14,10 @@ var PLAY_COOLDOWN = 15 * 60 * 1000
 // 每日基础配额：默认为 0，投喂/洗澡次数只能靠完成任务获得，每天 0 点清零
 var BASE_QUOTA = { feed: 0, bath: 0 }
 
-// 每日固定结算（每满 24 小时一次）：饥饿 -10、干净 -10，成长 +20
+// 每日固定结算（每满 24 小时一次）：饥饿 -10、干净 -10，成长 +50
 var DAILY_HUNGER_COST = 10
 var DAILY_CLEAN_COST = 10
-var DAILY_GROWTH = 20
+var DAILY_GROWTH = 50
 // 健康权重：健康与饥饿、干净成反比（缺口越大健康越低），任一归零健康即归零
 var HEALTH_HUNGER_WEIGHT = 0.5
 var HEALTH_CLEAN_WEIGHT = 0.5
@@ -30,13 +29,33 @@ var BUILTIN_TASKS = [
   { id: 'builtin_reading', name: '阅读打卡', reward: 'feed', builtin: true }
 ]
 
-// 旅行礼物：发夹和青蛙在地面，蝴蝶/蜻蜓在天上
+// 旅行礼物：ground 落地毯，sky 飞天上
+// 新 6 只：4 小鸟、6 小蜜蜂在天上，其余与青蛙一样在地上；地面新动物 anim=none
 var TRAVEL_GIFTS = [
-  { id: 'clip', name: '小发夹', image: '/assets/travel/clip.png', zone: 'ground' },
-  { id: 'frog', name: '小青蛙', image: '/assets/travel/frog.png', zone: 'ground' },
-  { id: 'butterfly', name: '小蝴蝶', image: '/assets/travel/butterfly.png', zone: 'sky' },
-  { id: 'dragonfly', name: '小蜻蜓', image: '/assets/travel/dragonfly.png', zone: 'sky' }
+  { id: 'clip', name: '小发夹', image: '/assets/travel/clip.png', zone: 'ground', anim: 'none' },
+  { id: 'frog', name: '小青蛙', image: '/assets/travel/frog.png', zone: 'ground', anim: 'hop' },
+  { id: 'ladybug', name: '小瓢虫', image: '/assets/travel/ladybug.png', zone: 'ground', anim: 'none' },
+  { id: 'snail', name: '小蜗牛', image: '/assets/travel/snail.png', zone: 'ground', anim: 'none' },
+  { id: 'hedgehog', name: '小刺猬', image: '/assets/travel/hedgehog.png', zone: 'ground', anim: 'none' },
+  { id: 'bird', name: '小鸟', image: '/assets/travel/bird.png', zone: 'sky', anim: 'float' },
+  { id: 'squirrel', name: '小松鼠', image: '/assets/travel/squirrel.png', zone: 'ground', anim: 'none' },
+  { id: 'bee', name: '小蜜蜂', image: '/assets/travel/bee.png', zone: 'sky', anim: 'float' },
+  { id: 'butterfly', name: '小蝴蝶', image: '/assets/travel/butterfly.png', zone: 'sky', anim: 'float' },
+  { id: 'dragonfly', name: '小蜻蜓', image: '/assets/travel/dragonfly.png', zone: 'sky', anim: 'float' }
 ]
+
+// 不用吃东西的礼物：小发夹不是小动物，不能投喂
+var NO_FEED_GIFTS = { clip: true }
+// 投喂小动物的成长奖励
+var GIFT_FEED_GROWTH = 5
+
+/** 按 id 得到权威 zone（迁移旧存档用） */
+function giftZoneById(id) {
+  for (var i = 0; i < TRAVEL_GIFTS.length; i++) {
+    if (TRAVEL_GIFTS[i].id === id) return TRAVEL_GIFTS[i].zone
+  }
+  return 'ground'
+}
 
 var TYPES = {
   cat: { name: '猫咪', image: '/assets/pets/cat.png', desc: '软乎乎的小橘猫' },
@@ -52,18 +71,63 @@ function read() {
   try {
     var pet = wx.getStorageSync(STORAGE_KEY) || null
     if (pet && Array.isArray(pet.gifts)) {
-      // 旧存档地面礼物可能还在半空，夹回地毯带（约 80%–90%）
       for (var i = 0; i < pet.gifts.length; i++) {
         var g = pet.gifts[i]
-        if (!g || typeof g.x !== 'number' || typeof g.y !== 'number') continue
-        if (g.zone === 'ground' && (g.y < 78 || g.y > 92)) {
-          g.y = Math.round((80 + Math.random() * 8) * 10) / 10
+        if (!g) continue
+        // 旧存档：按 id 纠正 zone（小鸟/蜜蜂应天上，其余地面）
+        var z = giftZoneById(g.id)
+        if (g.zone !== z) {
+          g.zone = z
+          // 换区后：地面青蛙跳、天上漂浮、其余地面静止
+          if (z === 'sky') g.anim = 'float'
+          else if (g.id === 'frog') g.anim = 'hop'
+          else g.anim = 'none'
+          // 换区后重算坐标，避免落在错误高度
+          var pos = giftPosition(g, pet.gifts.filter(function (x, idx) { return idx !== i }), z)
+          g.x = pos.x
+          g.y = pos.y
+        }
+        normalizeGiftAnim(g)
+        if (typeof g.x !== 'number' || typeof g.y !== 'number') continue
+        if (g.zone === 'ground' && (g.y < 76 || g.y > 93)) {
+          g.y = Math.round((80 + Math.random() * 10) * 10) / 10
+        }
+        if (g.zone === 'sky' && (g.y < 16 || g.y > 54)) {
+          g.y = Math.round((22 + Math.random() * 28) * 10) / 10
         }
       }
+      // 二次防重叠：按序重摆（只挪冲突的）
+      resolveGiftOverlaps(pet.gifts)
     }
     return pet
   } catch (error) {
     return null
+  }
+}
+
+/** 已有礼物两两冲突时，给后者重算位置 */
+function resolveGiftOverlaps(gifts) {
+  if (!gifts || gifts.length < 2) return
+  for (var i = 1; i < gifts.length; i++) {
+    var g = gifts[i]
+    if (!g || typeof g.x !== 'number' || typeof g.y !== 'number') continue
+    var conflict = false
+    for (var j = 0; j < i; j++) {
+      var e = gifts[j]
+      if (!e || e.zone !== g.zone) continue
+      var minDx = g.zone === 'ground' ? 13 : 16
+      var minDy = g.zone === 'ground' ? 8 : 12
+      if (Math.abs(e.x - g.x) < minDx && Math.abs(e.y - g.y) < minDy) {
+        conflict = true
+        break
+      }
+    }
+    if (conflict) {
+      var others = gifts.filter(function (_, idx) { return idx !== i })
+      var pos = giftPosition(g, others, g.zone)
+      g.x = pos.x
+      g.y = pos.y
+    }
   }
 }
 
@@ -108,7 +172,7 @@ function getCondition(pet) {
 }
 
 // 按真实流逝时间结算：
-// 每满 24 小时固定扣 10 点饥饿、10 点干净，成长 +20（不再按小时衰减）；
+// 每满 24 小时固定扣 10 点饥饿、10 点干净，成长 +50（不再按小时衰减）；
 // 健康值始终由饥饿/干净派生，健康归零即死亡；满 100 成长升一个阶段。
 function sync(pet, now) {
   if (!pet) return null
@@ -149,13 +213,6 @@ function sync(pet, now) {
     pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
     changed = true
   }
-  // 旅行每天限 2 次，用独立的 travelDate 判断，跨天重置
-  if (typeof pet.travelDate !== 'string' || pet.travelDate !== today) {
-    pet.travelDate = today
-    pet.travelCount = 0
-    changed = true
-  }
-  if (typeof pet.travelCount !== 'number') pet.travelCount = 0
   // 礼物也在每天凌晨清零，用独立的 giftDate 判断
   if (pet.giftDate !== today) {
     if (pet.gifts && pet.gifts.length) {
@@ -180,7 +237,7 @@ function sync(pet, now) {
     changed = true
   }
 
-  // 每天固定结算：每满 24 小时扣 10 点饥饿、10 点干净，成长 +20
+  // 每天固定结算：每满 24 小时扣 10 点饥饿、10 点干净，成长 +50
   if (typeof pet.lastDailyAt !== 'number') {
     // 旧存档升级：从当前时间起按“天”重新起算，旧的按小时衰减不再补扣
     pet.lastDailyAt = time
@@ -323,8 +380,9 @@ function applyAction(action) {
     return { ok: false, message: '萌宠已经离开，只能重新领养' }
   }
 
-  if (pet.traveling) {
-    return { ok: false, message: '旅行中，回来后再照顾它吧' }
+  // 旅行中仍可投喂，其它照顾等回家再做
+  if (pet.traveling && action !== 'feed' && action !== 'medicine') {
+    return { ok: false, message: '旅行中只能投喂或吃药，其它照顾回来再说' }
   }
 
   var condition = getCondition(pet)
@@ -388,8 +446,8 @@ function applyAction(action) {
   return { ok: true, message: message }
 }
 
-// 出门旅行：离家 2 小时，期间所有照顾功能禁用；
-// 饥饿/干净各 -25，成长 +5；每天最多 2 次。
+// 出门旅行：离家 2 小时，期间仍可投喂，洗澡/逗玩暂时禁用；
+// 饥饿/干净各 -25，成长 +5；每天次数不限。
 function startTravel() {
   var now = Date.now()
   var pet = read()
@@ -405,10 +463,6 @@ function startTravel() {
   if (getCondition(pet) === 'major') {
     return { ok: false, message: '大病中，只能先吃药' }
   }
-  if (travelRemaining(pet) <= 0) {
-    return { ok: false, message: '今天的旅行次数用完了，明天再来吧' }
-  }
-
   pet.travelCount = (pet.travelCount || 0) + 1
   pet.traveling = true
   pet.travelEndAt = now + TRAVEL_DURATION
@@ -418,8 +472,7 @@ function startTravel() {
   addLog(pet, '出门旅行啦，2 小时后回来', now)
   sync(pet, now)
   save(pet)
-  var left = travelRemaining(pet)
-  return { ok: true, message: '旅行开始！2 小时后回家，成长 +5（今日还剩 ' + left + ' 次）' }
+  return { ok: true, message: '旅行开始！2 小时后回家，成长 +5（次数不限）' }
 }
 
 function remainingMinutes(pet) {
@@ -427,11 +480,9 @@ function remainingMinutes(pet) {
   return Math.max(1, Math.ceil((pet.travelEndAt - Date.now()) / 60000))
 }
 
-/** 今日剩余旅行次数 */
+/** 旅行次数不限（保留接口兼容，界面不再显示剩余次数） */
 function travelRemaining(pet) {
-  if (!pet) return TRAVEL_LIMIT
-  var used = typeof pet.travelCount === 'number' ? pet.travelCount : 0
-  return Math.max(0, TRAVEL_LIMIT - used)
+  return 999
 }
 
 /** 从礼物池里随机挑一个（不含 head 区，发夹由独立逻辑处理以避免重复戴多个） */
@@ -443,8 +494,8 @@ function pickGift() {
 /**
  * 旅行回家时结算礼物：
  * 从「尚未拥有」的礼物里随机挑一个（不重复），
- * 发夹/青蛙落地面，蝴蝶/蜻蜓飞天上，分配不重叠的位置。
- * 4 个礼物都集齐后就不再带回（旅行为空手而归）。
+ * 地面/天空分配不重叠的位置。
+ * 全部集齐后就不再带回（旅行为空手而归）。
  */
 function giftForReturn(pet) {
   if (!pet.gifts) pet.gifts = []
@@ -456,42 +507,76 @@ function giftForReturn(pet) {
 
   var pick = cands[Math.floor(Math.random() * cands.length)]
   var pos = giftPosition(pick, pet.gifts, pick.zone)
-  pet.gifts.push({ id: pick.id, name: pick.name, image: pick.image, zone: pick.zone, x: pos.x, y: pos.y })
+  pet.gifts.push({
+    id: pick.id,
+    name: pick.name,
+    image: pick.image,
+    zone: pick.zone,
+    anim: pick.anim || 'none',
+    x: pos.x,
+    y: pos.y
+  })
   return pick
 }
 
+/** 老存档礼物补 anim：青蛙上下跳，天空漂浮，其余地面静止 */
+function normalizeGiftAnim(g) {
+  if (!g) return
+  if (g.anim) return
+  if (g.zone === 'sky') g.anim = 'float'
+  else if (g.id === 'frog') g.anim = 'hop'
+  else g.anim = 'none'
+}
+
 /**
- * 给礼物分配一个不与已有礼物重叠的位置（百分比坐标，相对宠物区容器）。
- * - 地面礼物（发夹/青蛙）：x∈[8,92]、y∈[80,88]
- * - 天空礼物（蝴蝶/蜻蜓）：x∈[6,94]、y∈[20,56]
- * 逐一与已有礼物做距离检查：横向或纵向任一小于阈值即视为重叠，重新掷点。
- * 同 zone 内更宽松（横向也算重叠），跨 zone 纵向天然分得很开。
+ * 给礼物分配一个不与已有礼物重叠的位置（百分比坐标）。
+ * - 地面（含青蛙/瓢虫/蜗牛/刺猬/松鼠/发夹）：y∈[78,92]
+ * - 天空（小鸟/蜜蜂/蝴蝶/蜻蜓）：y∈[18,52]
+ * 同 zone 才做碰撞；随机不够则网格兜底。
  */
 function giftPosition(gift, existing, zone) {
   var isGround = zone === 'ground'
-  var tries = 0
-  while (tries < 60) {
-    tries++
-    var x = isGround ? 8 + Math.random() * 84 : 6 + Math.random() * 88
-    var y = isGround ? 80 + Math.random() * 8 : 20 + Math.random() * 36
-    var overlap = false
+  // 地面 6 只：横向 12%、纵向 7%；天空 4 只略松
+  var minDx = isGround ? 12 : 15
+  var minDy = isGround ? 7 : 11
+  var yMin = isGround ? 78 : 18
+  var yMax = isGround ? 92 : 52
+  var xMin = isGround ? 7 : 6
+  var xMax = isGround ? 93 : 94
+
+  function hits(x, y) {
     for (var i = 0; i < existing.length; i++) {
       var e = existing[i]
       if (!e || typeof e.x !== 'number' || typeof e.y !== 'number') continue
-      var dx = Math.abs(e.x - x)
-      var dy = Math.abs(e.y - y)
-      // 同一区域：横向/纵向都用严格阈值；不同区域 y 差很大天然不重叠
-      if (isGround === (e.zone === 'ground')) {
-        if (dx < 30 && dy < 26) { overlap = true; break }
-      } else {
-        // 跨区域：只可能是纵向足够远，但仍兜底检查
-        if (dx < 30 && dy < 26) { overlap = true; break }
+      if (e.zone !== zone) continue  // 只防同区重叠
+      if (Math.abs(e.x - x) < minDx && Math.abs(e.y - y) < minDy) return true
+    }
+    return false
+  }
+
+  var tries = 0
+  while (tries < 100) {
+    tries++
+    var x = xMin + Math.random() * (xMax - xMin)
+    var y = yMin + Math.random() * (yMax - yMin)
+    if (!hits(x, y)) {
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
+    }
+  }
+
+  // 网格兜底：地面 2×6，天空 2×3
+  var cols = isGround ? 6 : 3
+  var rows = 2
+  for (var row = 0; row < rows; row++) {
+    for (var col = 0; col < cols; col++) {
+      var gx = xMin + ((col + 0.5) / cols) * (xMax - xMin)
+      var gy = yMin + ((row + 0.5) / rows) * (yMax - yMin)
+      if (!hits(gx, gy)) {
+        return { x: Math.round(gx * 10) / 10, y: Math.round(gy * 10) / 10 }
       }
     }
-    if (!overlap) return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
   }
-  // 60 次都没找到就错开固定位置（几乎不可能发生，兜底防死循环）
-  return { x: isGround ? 20 + Math.random() * 60 : 30 + Math.random() * 40, y: isGround ? 84 : 30 }
+  return { x: 50, y: isGround ? 85 : 30 }
 }
 
 function playCooldownMinutes(pet) {
@@ -636,29 +721,68 @@ function getQuota(pet) {
   return pet.quota
 }
 
-/** 【调试用】给当前宠物一次性塞满全部 4 个礼物，用于查看真实摆放效果。 */
-function debugFillGifts() {
+/**
+ * 投喂旅行带回的小动物：和给主宠物投喂共用同一份每日次数。
+ * 成功后消耗 1 次投喂次数，并把这个礼物标记为已投喂。
+ */
+function feedGift(giftId) {
+  var now = Date.now()
   var pet = read()
   if (!pet) return { ok: false, message: '还没有萌宠' }
-  pet.gifts = []
-  for (var i = 0; i < TRAVEL_GIFTS.length; i++) {
-    var g = TRAVEL_GIFTS[i]
-    var pos = giftPosition(g, pet.gifts, g.zone)
-    pet.gifts.push({ id: g.id, name: g.name, image: g.image, zone: g.zone, x: pos.x, y: pos.y })
+  sync(pet, now)
+  if (pet.dead) return { ok: false, message: '萌宠已经离开，只能重新领养' }
+  if (!pet.gifts || !pet.gifts.length) return { ok: false, message: '还没有小动物' }
+
+  var gift = null
+  for (var i = 0; i < pet.gifts.length; i++) {
+    if (pet.gifts[i] && pet.gifts[i].id === giftId) {
+      gift = pet.gifts[i]
+      break
+    }
   }
-  pet.giftDate = todayKey(Date.now())
+  if (!gift) return { ok: false, message: '小动物不见了' }
+  if (NO_FEED_GIFTS[gift.id]) return { ok: false, message: gift.name + '不用吃东西呀' }
+  if (gift.fed) return { ok: false, message: gift.name + '已经吃饱啦' }
+  if (!pet.quota || pet.quota.feed <= 0) {
+    return { ok: false, message: '投喂次数不足，先完成「今日任务」赚次数' }
+  }
+
+  pet.quota.feed -= 1
+  gift.fed = true
+  // 投喂小动物只扣次数、不给主宠物加饥饿，改为奖励成长值
+  pet.growth = clamp(pet.growth + GIFT_FEED_GROWTH, 0, 100000)
+  var nextStage = 1 + Math.floor(pet.growth / 100)
+  if (nextStage !== pet.stage) {
+    pet.stage = nextStage
+    addLog(pet, '长大啦！进化到新阶段', now)
+  }
+  addLog(pet, '投喂了' + gift.name + '，成长 +' + GIFT_FEED_GROWTH, now)
   save(pet)
-  return { ok: true, message: '已放入全部礼物' }
+  return {
+    ok: true,
+    message: gift.name + '吃饱啦，成长 +' + GIFT_FEED_GROWTH + '（今日投喂剩 ' + pet.quota.feed + ' 次）'
+  }
 }
 
 function typeInfo(type) {
   return TYPES[type] || TYPES.cat
 }
 
+/** 【孵化用】标记蛋已孵化，避免 80 级后每次刷新都重播特效 */
+function markEggHatched() {
+  var pet = read()
+  if (!pet) return { ok: false, message: '还没有萌宠' }
+  pet.eggHatched = true
+  save(pet)
+  return { ok: true, message: '蛋已孵化' }
+}
+
 module.exports = {
   TYPES: TYPES,
   BUILTIN_TASKS: BUILTIN_TASKS,
   BASE_QUOTA: BASE_QUOTA,
+  NO_FEED_GIFTS: NO_FEED_GIFTS,
+  GIFT_FEED_GROWTH: GIFT_FEED_GROWTH,
   DAILY_HUNGER_COST: DAILY_HUNGER_COST,
   DAILY_CLEAN_COST: DAILY_CLEAN_COST,
   DAILY_GROWTH: DAILY_GROWTH,
@@ -676,8 +800,9 @@ module.exports = {
   addTask: addTask,
   removeTask: removeTask,
   getQuota: getQuota,
+  feedGift: feedGift,
+  markEggHatched: markEggHatched,
   travelRemainingCount: travelRemaining,
-  debugFillGifts: debugFillGifts,
   reset: reset,
   typeInfo: typeInfo
 }

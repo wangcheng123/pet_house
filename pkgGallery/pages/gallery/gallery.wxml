@@ -15,7 +15,7 @@
     <view wx:for="{{stages}}" wx:key="key" class="card stage-card {{item.unlocked ? '' : 'locked'}}">
       <view class="stage-head">
         <view class="stage-badge {{item.unlocked ? '' : 'dim'}}">
-          <text>Lv.{{item.index}}</text>
+          <text>Lv.{{item.level}}</text>
         </view>
         <view class="stage-meta">
           <text class="stage-name">{{item.name}}</text>
@@ -24,11 +24,11 @@
         <view wx:if="{{item.current}}" class="stage-now">当前</view>
       </view>
       <view class="stage-body">
-        <image class="stage-pet" style="width:{{item.size}}rpx;height:{{item.size}}rpx;" src="{{petImage}}" mode="aspectFit"></image>
+        <image class="stage-pet" style="width:{{item.size}}rpx;height:{{item.size}}rpx;" src="{{item.image}}" mode="aspectFit"></image>
         <text class="stage-desc">{{item.desc}}</text>
       </view>
     </view>
 
-    <view class="footnote">成长值每天 +1，旅行 +5；每满 100 长大一点</view>
+    <view class="footnote">成长值每天 +50，旅行 +5；每 100 成长升 1 级，每 10 级换一个形象（70 级会多一颗蛋）</view>
   </view>
 </scroll-view>
