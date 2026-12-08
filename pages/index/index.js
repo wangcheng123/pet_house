@@ -325,6 +325,8 @@ Page({
     var stageIndex = stageIndexOf(pet.stage)
     // 舞台更大：幼年就足够醒目，成长继续加大
     var size = Math.min(380, 300 + (pet.stage - 1) * 20)
+    // 80 级：蛋进入待孵化状态（只出效果，等点击）
+    var eggReady = pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling
 
     this.setData({
       pet: viewPet,
@@ -350,13 +352,14 @@ Page({
       // 70 级后在宠物右下角放一颗蛋（旅行/死亡时不出现）
       showEgg: pet.stage >= EGG_STAGE && !pet.dead && !pet.traveling,
       // 80 级：蛋进入待孵化状态，只出效果，等用户点击后再消失
-      eggReady: pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling,
+      eggReady: eggReady,
       playCooldown: store.playCooldownMinutes(pet),
       playRemaining: store.playRemaining(pet),
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
       gifts: pet.gifts || [],
-      giftAnimals: pet.gifts || [],
+      // 80 级待孵化：所有小动物都回到舞台；平时只显示旅行带回的礼物
+      giftAnimals: eggReady ? store.getEggAnimals() : (pet.gifts || []),
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
@@ -678,6 +681,8 @@ Page({
    */
   onGiftTap: function (event) {
     if (this.blockIfDead()) return
+    // 80 级待孵化：小动物是纯展示，点击不投喂
+    if (this.data.eggReady) return
     var id = event.currentTarget.dataset.id
     if (!id) return
     var gifts = this.data.giftAnimals || []
@@ -705,6 +710,7 @@ Page({
    */
   onGiftFeed: function (event) {
     if (this.blockIfDead()) return
+    if (this.data.eggReady) return
     var id = event.currentTarget.dataset.id
     if (!id) return
     var result = store.feedGift(id)

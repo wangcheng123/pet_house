@@ -251,7 +251,10 @@ function sync(pet, now) {
       while (survived < days) {
         pet.hunger = clamp(pet.hunger - DAILY_HUNGER_COST, 0, 100)
         pet.clean = clamp(pet.clean - DAILY_CLEAN_COST, 0, 100)
-        pet.growth = clamp(pet.growth + DAILY_GROWTH, 0, 100000)
+        // 80 级待孵化：等级冻结（成长不再加），健康照常扣
+        if (!eggGrowthFrozen(pet)) {
+          pet.growth = clamp(pet.growth + DAILY_GROWTH, 0, 100000)
+        }
         pet.lastDailyAt += DAY
         survived += 1
         if (computeHealth(pet) <= 0) break
@@ -468,11 +471,12 @@ function startTravel() {
   pet.travelEndAt = now + TRAVEL_DURATION
   pet.hunger = clamp(pet.hunger - 25, 0, 100)
   pet.clean = clamp(pet.clean - 25, 0, 100)
-  pet.growth = clamp(pet.growth + 5, 0, 100000)
+  var frozen = eggGrowthFrozen(pet)
+  if (!frozen) pet.growth = clamp(pet.growth + 5, 0, 100000)
   addLog(pet, '出门旅行啦，2 小时后回来', now)
   sync(pet, now)
   save(pet)
-  return { ok: true, message: '旅行开始！2 小时后回家，成长 +5（次数不限）' }
+  return { ok: true, message: frozen ? '旅行开始！2 小时后回家（蛋待孵化，等级已冻结）' : '旅行开始！2 小时后回家，成长 +5（次数不限）' }
 }
 
 function remainingMinutes(pet) {
@@ -749,23 +753,50 @@ function feedGift(giftId) {
 
   pet.quota.feed -= 1
   gift.fed = true
-  // 投喂小动物只扣次数、不给主宠物加饥饿，改为奖励成长值
-  pet.growth = clamp(pet.growth + GIFT_FEED_GROWTH, 0, 100000)
+  // 投喂小动物只扣次数、不给主宠物加饥饿，改为奖励成长值（80 级待孵化则冻结）
+  var frozen = eggGrowthFrozen(pet)
+  if (!frozen) pet.growth = clamp(pet.growth + GIFT_FEED_GROWTH, 0, 100000)
   var nextStage = 1 + Math.floor(pet.growth / 100)
   if (nextStage !== pet.stage) {
     pet.stage = nextStage
     addLog(pet, '长大啦！进化到新阶段', now)
   }
-  addLog(pet, '投喂了' + gift.name + '，成长 +' + GIFT_FEED_GROWTH, now)
+  addLog(pet, '投喂了' + gift.name + (frozen ? '' : '，成长 +' + GIFT_FEED_GROWTH), now)
   save(pet)
   return {
     ok: true,
-    message: gift.name + '吃饱啦，成长 +' + GIFT_FEED_GROWTH + '（今日投喂剩 ' + pet.quota.feed + ' 次）'
+    message: gift.name + '吃饱啦' + (frozen ? '（蛋待孵化，等级已冻结）' : '，成长 +' + GIFT_FEED_GROWTH) + '（今日投喂剩 ' + pet.quota.feed + ' 次）'
   }
 }
 
 function typeInfo(type) {
   return TYPES[type] || TYPES.cat
+}
+
+/** 是否处于「80 级待孵化」：蛋还没点，等级冻结，但健康照常扣 */
+function eggGrowthFrozen(pet) {
+  return !!pet && !pet.dead && !pet.eggHatched && (1 + Math.floor(pet.growth / 100)) >= 80
+}
+
+/** 80 级待孵化：所有小动物伙伴都回到舞台（纯展示，不可投喂） */
+function getEggAnimals() {
+  var list = []
+  for (var i = 0; i < TRAVEL_GIFTS.length; i++) {
+    var g = TRAVEL_GIFTS[i]
+    if (g.id === 'clip') continue  // 小发夹不是小动物
+    var pos = giftPosition(g, list, g.zone)
+    list.push({
+      id: g.id,
+      name: g.name,
+      image: g.image,
+      zone: g.zone,
+      anim: g.anim || 'none',
+      x: pos.x,
+      y: pos.y,
+      fed: true
+    })
+  }
+  return list
 }
 
 /** 【孵化用】标记蛋已孵化，避免 80 级后每次刷新都重播特效 */
@@ -802,6 +833,7 @@ module.exports = {
   getQuota: getQuota,
   feedGift: feedGift,
   markEggHatched: markEggHatched,
+  getEggAnimals: getEggAnimals,
   travelRemainingCount: travelRemaining,
   reset: reset,
   typeInfo: typeInfo
