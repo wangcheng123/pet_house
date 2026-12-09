@@ -12,10 +12,10 @@ var MEDICINE_HEAL = 25
 // 每日基础配额：默认为 0，投喂/洗澡次数只能靠完成任务获得，每天 0 点清零
 var BASE_QUOTA = { feed: 0, bath: 0 }
 
-// 每日固定结算（每满 24 小时一次）：饥饿 -10、干净 -10，成长 +50
-var DAILY_HUNGER_COST = 10
-var DAILY_CLEAN_COST = 10
-var DAILY_GROWTH = 50
+// 每日固定结算（每满 24 小时一次）：饥饿 -50、干净 -50，成长 +85
+var DAILY_HUNGER_COST = 50
+var DAILY_CLEAN_COST = 50
+var DAILY_GROWTH = 85
 // 健康权重：健康与饥饿、干净成反比（缺口越大健康越低），任一归零健康即归零
 var HEALTH_HUNGER_WEIGHT = 0.5
 var HEALTH_CLEAN_WEIGHT = 0.5
@@ -260,6 +260,24 @@ function addLog(pet, text, now) {
 }
 
 /**
+ * 按结算周期记录打卡：key 是该周期起点的 lastDailyAt 时间戳。
+ * 每次投喂/洗澡都记到「当前所属周期」，补算多天时每个周期都能读到自己的次数。
+ */
+function checkinKey(pet, time) {
+  var base = typeof pet.lastDailyAt === 'number' ? pet.lastDailyAt : time
+  var n = Math.floor((time - base) / DAY)
+  if (n < 0) n = 0
+  return String(base + n * DAY)
+}
+function recordCheckin(pet, kind, time) {
+  if (!pet.checkinLog || typeof pet.checkinLog !== 'object') pet.checkinLog = {}
+  var key = checkinKey(pet, time)
+  var row = pet.checkinLog[key]
+  if (!row) { row = { feed: 0, bath: 0 }; pet.checkinLog[key] = row }
+  row[kind] = (row[kind] || 0) + 1
+}
+
+/**
  * 健康值算法（健康与饥饿、干净成反比）：
  *   健康 = 100 - 0.5 × (100 - 饥饿) - 0.5 × (100 - 干净)
  * 等价于 0.5 × 饥饿 + 0.5 × 干净：两项全满健康 100，两项归零健康也归零（死亡）。
@@ -283,9 +301,10 @@ function getCondition(pet) {
   return 'healthy'
 }
 
-// 按真实流逝时间结算：
-// 每满 24 小时固定扣 10 点饥饿、10 点干净，成长 +50（不再按小时衰减）；
-// 健康值始终由饥饿/干净派生，健康归零即死亡；满 100 成长升一个阶段。
+// 按真实流逝时间结算（每满 24 小时一次）：
+// - 打卡（投喂≥1 且洗澡≥1）：当天总补充 >50 扣 50，否则固定扣 25；
+// - 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死；
+// - 成长 +85；满 100 成长升一个阶段。
 function sync(pet, now) {
   if (!pet) return null
   var time = now || Date.now()
@@ -329,6 +348,11 @@ function sync(pet, now) {
   if (!pet.mengkeSeen) pet.mengkeSeen = {}
   if (typeof pet.mengkeLastAt !== 'number') pet.mengkeLastAt = 0
   if (typeof pet.mengkeMissTrips !== 'number') pet.mengkeMissTrips = 0
+  // 打卡相关：本周期投喂/洗澡次数 + 连续未打卡天数（老存档补齐）
+  if (typeof pet.lastFeedAt !== 'number') pet.lastFeedAt = 0
+  if (typeof pet.lastBathAt !== 'number') pet.lastBathAt = 0
+  if (typeof pet.missDays !== 'number') pet.missDays = 0
+  if (!pet.checkinLog || typeof pet.checkinLog !== 'object') pet.checkinLog = {}
 
   if (pet.traveling && time >= pet.travelEndAt) {
     pet.traveling = false
@@ -343,7 +367,7 @@ function sync(pet, now) {
     changed = true
   }
 
-  // 每天固定结算：每满 24 小时扣 10 点饥饿、10 点干净，成长 +50
+  // 每天固定结算：打卡按补充>50扣50/否则扣25；没打卡按 25%->50%->清零 加速死亡；成长 +85
   if (typeof pet.lastDailyAt !== 'number') {
     // 旧存档升级：从当前时间起按“天”重新起算，旧的按小时衰减不再补扣
     pet.lastDailyAt = time
@@ -355,8 +379,36 @@ function sync(pet, now) {
       // 逐天结算：健康归零当天就停下，死亡后的天数不再扣减也不再成长
       var survived = 0
       while (survived < days) {
-        pet.hunger = clamp(pet.hunger - DAILY_HUNGER_COST, 0, 100)
-        pet.clean = clamp(pet.clean - DAILY_CLEAN_COST, 0, 100)
+        // 每个结算周期按自己的起点时间戳读打卡记录，补算多天也不会互相串
+        var key = String(pet.lastDailyAt)
+        var row = pet.checkinLog && pet.checkinLog[key]
+        var feedCount = row ? (row.feed || 0) : 0
+        var bathCount = row ? (row.bath || 0) : 0
+        var checkedIn = feedCount > 0 && bathCount > 0
+
+        if (checkedIn) {
+          // 打卡：按当天总补充值决定扣减，超过 50 扣 50，否则固定扣 25
+          var supplement = (feedCount + bathCount) * 25
+          var cost = supplement > 50 ? 50 : 25
+          pet.missDays = 0
+          pet.hunger = clamp(pet.hunger - cost, 0, 100)
+          pet.clean = clamp(pet.clean - cost, 0, 100)
+        } else {
+          // 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死
+          pet.missDays = (pet.missDays || 0) + 1
+          if (pet.missDays >= 3) {
+            pet.hunger = 0
+            pet.clean = 0
+          } else if (pet.missDays === 2) {
+            pet.hunger = Math.floor(pet.hunger * 0.5)
+            pet.clean = Math.floor(pet.clean * 0.5)
+          } else {
+            pet.hunger = Math.floor(pet.hunger * 0.75)
+            pet.clean = Math.floor(pet.clean * 0.75)
+          }
+        }
+        if (row) delete pet.checkinLog[key]
+
         // 80 级待孵化：等级冻结（成长不再加），健康照常扣
         if (!eggGrowthFrozen(pet)) {
           pet.growth = clamp(pet.growth + DAILY_GROWTH, 0, 100000)
@@ -445,10 +497,10 @@ function create(name, type) {
     id: 'pet_' + now,
     name: name,
     type: kind,
-    hunger: 75,
-    clean: 75,
-    // 健康由饥饿/干净派生：0.5 × 75 + 0.5 × 75 = 75
-    health: 75,
+    hunger: 100,
+    clean: 100,
+    // 健康由饥饿/干净派生：0.5 × 100 + 0.5 × 100 = 100
+    health: 100,
     growth: 0,
     stage: 1,
     condition: 'healthy',
@@ -478,6 +530,11 @@ function create(name, type) {
     // 剩余投喂/洗澡次数，靠完成任务增加；每天凌晨清零回基础配额
     quota: { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath },
     quotaDate: null,
+    // 打卡：按结算周期记录的投喂/洗澡次数 + 连续未打卡天数
+    lastFeedAt: 0,
+    lastBathAt: 0,
+    missDays: 0,
+    checkinLog: {},
     logs: []
   }
   addLog(pet, '来到了你的小屋，啵～', now)
@@ -520,6 +577,8 @@ function applyAction(action) {
     }
     pet.hunger = clamp(pet.hunger + 25, 0, 100)
     pet.quota.feed -= 1
+    pet.lastFeedAt = now
+    recordCheckin(pet, 'feed', now)
     message = '吃饱啦，饥饿 +25（今日投喂剩 ' + pet.quota.feed + ' 次）'
     logText = '投喂了 ' + pet.name
   } else if (action === 'bath') {
@@ -528,6 +587,8 @@ function applyAction(action) {
     }
     pet.clean = clamp(pet.clean + 25, 0, 100)
     pet.quota.bath -= 1
+    pet.lastBathAt = now
+    recordCheckin(pet, 'bath', now)
     message = '洗香香，干净 +25（今日洗澡剩 ' + pet.quota.bath + ' 次）'
     logText = '给 ' + pet.name + ' 洗了个澡'
   } else if (action === 'medicine') {
@@ -547,7 +608,7 @@ function applyAction(action) {
 }
 
 // 出门旅行：离家 2 小时，期间投喂/洗澡/吃药照常；
-// 饥饿/干净各 -5，成长 +5；每天次数不限。
+// 饥饿/干净各 -5，成长 +10；每天次数不限。
 function startTravel() {
   var now = Date.now()
   var pet = read()
@@ -563,17 +624,21 @@ function startTravel() {
   if (getCondition(pet) === 'major') {
     return { ok: false, message: '大病中，只能先吃药' }
   }
+  // 旅行会额外扣 5 饥饿 + 5 干净，太低会直接死，提前拦截
+  if (pet.hunger <= 5 || pet.clean <= 5) {
+    return { ok: false, message: '太饿或太脏了，先投喂/洗澡再旅行吧' }
+  }
   pet.travelCount = (pet.travelCount || 0) + 1
   pet.traveling = true
   pet.travelEndAt = now + TRAVEL_DURATION
   pet.hunger = clamp(pet.hunger - 5, 0, 100)
   pet.clean = clamp(pet.clean - 5, 0, 100)
   var frozen = eggGrowthFrozen(pet)
-  if (!frozen) pet.growth = clamp(pet.growth + 5, 0, 100000)
+  if (!frozen) pet.growth = clamp(pet.growth + 10, 0, 100000)
   addLog(pet, '出门旅行啦，2 小时后回来', now)
   sync(pet, now)
   save(pet)
-  return { ok: true, message: frozen ? '旅行开始！2 小时后回家（蛋待孵化，等级已冻结）' : '旅行开始！2 小时后回家，成长 +5（次数不限）' }
+  return { ok: true, message: frozen ? '旅行开始！2 小时后回家（蛋待孵化，等级已冻结）' : '旅行开始！2 小时后回家，成长 +10（次数不限）' }
 }
 
 function remainingMinutes(pet) {
