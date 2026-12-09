@@ -22,6 +22,64 @@ function petImageOf(type, stage) {
   return '/assets/pets/' + type + '.png'
 }
 
+/**
+ * 舞台尺寸（单位 rpx），用来摆放病毒时预留边距。
+ * 默认值来自样式：.pet-photo-wrap 宽 = 750 - 24×2（页面左右 padding）= 702rpx，
+ * 高 = min-height 560rpx。onShow 会用真实测量结果覆盖这两个值。
+ */
+var STAGE_W = 702
+var STAGE_H = 560
+
+/**
+ * 生病时四周的病毒：位置、大小、用哪一张都随机。
+ * 只在「刚进入生病」时生成一次并保持不变，
+ * 否则每 30 秒的 refresh 都会重排，病毒会突然跳来跳去。
+ *
+ * 摆位有两个硬性要求：
+ * 1. 整只病毒必须完全落在舞台内 —— 舞台是 overflow:hidden，越界就会被裁掉；
+ * 2. 高度严格按单帧图的宽高比换算，比例偏一点就会被拉伸变形。
+ */
+function randomGerms(stageW, stageH) {
+  var W = stageW > 0 ? stageW : STAGE_W
+  var H = stageH > 0 ? stageH : STAGE_H
+  var MARGIN = 12      // 离舞台边缘的安全距离（rpx）
+  var MIN_W = 96       // 病毒最小宽度（rpx）
+  var MAX_W = 132      // 病毒最大宽度（rpx）
+  var FRAME_COUNT = 16 // assets/germs/frames 下的病毒数量
+  var FRAME_RATIO = 77 / 94  // 单帧图 94x77 的宽高比
+  // 四个区域互不重叠：左上、右上、左下、右下
+  var areas = [
+    { x0: 0.04, x1: 0.30, y0: 0.10, y1: 0.42 },
+    { x0: 0.62, x1: 0.88, y0: 0.14, y1: 0.46 },
+    { x0: 0.06, x1: 0.32, y0: 0.54, y1: 0.80 },
+    { x0: 0.60, x1: 0.86, y0: 0.50, y1: 0.76 }
+  ]
+  var list = []
+  for (var i = 0; i < areas.length; i++) {
+    var a = areas[i]
+    var w = Math.round(MIN_W + Math.random() * (MAX_W - MIN_W))
+    // 保留一位小数，让显示比例严格等于源图比例
+    var h = Math.round(w * FRAME_RATIO * 10) / 10
+    var x = Math.round((a.x0 + Math.random() * (a.x1 - a.x0)) * W)
+    var y = Math.round((a.y0 + Math.random() * (a.y1 - a.y0)) * H)
+    // 夹紧到舞台内，保证不会被 overflow:hidden 裁掉
+    x = Math.max(MARGIN, Math.min(x, W - w - MARGIN))
+    y = Math.max(MARGIN, Math.min(y, H - h - MARGIN))
+    list.push({
+      id: 'germ' + i,
+      x: x,
+      y: y,
+      w: w,
+      h: h,
+      // 随机取一张病毒图（每张都是完整的一只，不会缺边）
+      f: Math.floor(Math.random() * FRAME_COUNT),
+      // 淡入淡出的相位随机：四只病毒的明暗错开，不会齐刷刷一起亮一起灭
+      d: Math.round(Math.random() * 72) / 10
+    })
+  }
+  return list
+}
+
 // 本地图标资源（不依赖系统 emoji 字体，避免部分设备/编辑器显示成方框）
 var ICON = {
   paw: '/assets/icons/paw.png',
@@ -104,9 +162,11 @@ Page({
     showDirt: false,
     showHunger: false,
     playEffect: false,
-    playGif: false,
     playTalk: '',
-    showSickGif: false,
+    // 生病态：宠物周围出现扩散 + 浮动的病毒（取代原 sick.gif）
+    sickMode: false,
+    // 生病时四周的病毒（位置/大小/形态随机，静态不动画）
+    germs: [],
     // 健康低于 50：宠物头上的 yunyun 星星光环（饥饿提示）
     showHungryHalo: false,
     // 70 级：宠物右下角出现一颗蛋
@@ -146,6 +206,33 @@ Page({
     this.refresh()
     this.clearTimer()
     this.timer = setInterval(() => this.refresh(), 30000)
+    this.measureStage()
+  },
+
+  /**
+   * 量一次舞台的真实尺寸：摆病毒必须知道边界在哪，
+   * 超出舞台的部分会被 overflow:hidden 裁掉（病毒就显示不全了）。
+   */
+  measureStage: function () {
+    var that = this
+    if (!wx.createSelectorQuery) return
+    try {
+      wx.createSelectorQuery().in(this).select('.pet-photo-wrap').boundingClientRect(function (rect) {
+        if (!rect || !rect.width || !rect.height) return
+        var info = wx.getSystemInfoSync ? wx.getSystemInfoSync() : null
+        var win = info && info.windowWidth
+        if (!win) return
+        // 换算成 rpx，和 wxss 里的 rpx 同一尺度
+        that.stageW = Math.round(rect.width / win * 750)
+        that.stageH = Math.round(rect.height / win * 750)
+        // 之前还没生成过病毒的话，用真实尺寸重新摆一次（不会引起跳动）
+        if (that.data.sickMode && (!that.data.germs || that.data.germs.length === 0)) {
+          that.refresh()
+        }
+      }).exec()
+    } catch (error) {
+      // 量不到就用默认尺寸，摆位照样有边界保护
+    }
   },
 
   onHide: function () {
@@ -206,7 +293,7 @@ Page({
   },
 
   /**
-   * 摸头成功后的反馈动效：宠物动图 + 粒子 + 语言气泡。
+   * 摸头成功后的反馈动效：宠物「原地蹦两下」+ 粒子 + 语言气泡。
    * 语音由调用方播放，这里只管画面，2.2 秒后自动收起。
    * @param {string} line 气泡文案（空字符串则不显示气泡）
    */
@@ -216,14 +303,15 @@ Page({
     // 否则旧定时器没人清理，会和新一轮抢着收起动效
     if (this.playEffectTimer) clearTimeout(this.playEffectTimer)
     if (this.playEffectStartTimer) clearTimeout(this.playEffectStartTimer)
-    this.setData({ playEffect: false, playGif: false, playTalk: '' })
+    // animClass 必须先清空再赋值，否则动画类名没变化，CSS 动画不会重新播放
+    this.setData({ playEffect: false, animClass: '', playTalk: '' })
 
     this.playEffectStartTimer = setTimeout(function () {
       that.playEffectStartTimer = null
-      that.setData({ playEffect: true, playGif: true, playTalk: line || '' })
+      that.setData({ playEffect: true, animClass: 'anim-happy', playTalk: line || '' })
       that.playEffectTimer = setTimeout(function () {
         that.playEffectTimer = null
-        that.setData({ playEffect: false, playGif: false, playTalk: '' })
+        that.setData({ playEffect: false, animClass: '', playTalk: '' })
       }, 2200)
     }, 20)
   },
@@ -238,8 +326,8 @@ Page({
       clearTimeout(this.playEffectStartTimer)
       this.playEffectStartTimer = null
     }
-    if (this.data && (this.data.playTalk || this.data.playGif || this.data.playEffect)) {
-      this.setData({ playEffect: false, playGif: false, playTalk: '' })
+    if (this.data && (this.data.playTalk || this.data.animClass || this.data.playEffect)) {
+      this.setData({ playEffect: false, animClass: '', playTalk: '' })
     }
   },
 
@@ -250,7 +338,7 @@ Page({
         pet: null, logs: [], warnings: [], showMedicine: false,
         emotionIcon: '', stateAnimClass: '', stateChips: [],
         showDirt: false, showHunger: false,
-        playGif: false, showSickGif: false, showHungryHalo: false, showEgg: false,
+        sickMode: false, germs: [], showHungryHalo: false, showEgg: false,
         eggShaking: false, eggHatching: false, eggReady: false,
         moodIcon: '', moodText: '', dead: false,
         giftAnimals: [], activeFeedGiftId: '',
@@ -265,8 +353,6 @@ Page({
       // 10 级背书包、20 级成年，形象随等级变化
       image: petImageOf(pet.type, pet.stage),
       typeName: type.name,
-      playGifSrc: '/assets/gifs/' + pet.type + '-play.gif',
-      sickGifSrc: '/assets/gifs/' + pet.type + '-sick.gif',
       days: Math.max(1, Math.floor((now - pet.createdAt) / DAY) + 1)
     })
 
@@ -300,9 +386,9 @@ Page({
       moodIcon = ICON.bag
       moodText = '出门旅行中'
     } else if (condition === 'major') {
+      // 大病不再在头顶挂气泡图标：现在用四周扩散的病毒来表达生病
       moodIcon = ICON.pain
       moodText = '大病中'
-      emotionIcon = ICON.pain
     } else if (condition === 'minor') {
       moodIcon = ICON.food
       moodText = '饿肚子啦'
@@ -337,6 +423,14 @@ Page({
       giftAnimals = pet.gifts || []
     }
 
+    // 大病时四周的病毒：只在「刚进入生病」时随机摆一次，
+    // 之后每次 refresh 保持原样，病毒不会突然跳位置
+    var sickMode = condition === 'major' && !pet.dead && !pet.traveling
+    var germs = this.data.germs
+    if (sickMode && (!this.data.sickMode || !germs || germs.length === 0)) {
+      germs = randomGerms(this.stageW, this.stageH)
+    }
+
     this.setData({
       pet: viewPet,
       moodIcon: moodIcon,
@@ -355,7 +449,9 @@ Page({
       stateChips: stateChips,
       showDirt: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.clean < 50,
       showHunger: condition !== 'healthy' && !pet.dead && !pet.traveling && pet.hunger < 50,
-      showSickGif: condition === 'major' && !pet.dead && !pet.traveling,
+      // 大病（健康 < 20）时宠物周围飘出病毒，代替原来的 sick.gif
+      sickMode: sickMode,
+      germs: germs,
       // 只要健康低于 50 就显示：旅行中、大病中也一样，不再只看 minor
       showHungryHalo: pet.health < 50 && !pet.dead,
       // 70 级后在宠物右下角放一颗蛋（旅行/死亡时不出现）

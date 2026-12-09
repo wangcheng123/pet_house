@@ -301,14 +301,6 @@ page {
   50% { margin-top: -12rpx; }
 }
 
-.pet-gif {
-  /* 与 .pet-photo 互斥渲染，需留在文档流内撑起容器高度 */
-  position: relative;
-  display: block;
-  margin: 0 auto;
-  z-index: 2;
-}
-
 /* 健康低于 50：宠物头上的 yunyun 星星光环（饥饿提示） */
 .hungry-halo {
   position: absolute;
@@ -444,10 +436,6 @@ page {
 
 .emotion-bubble.minor {
   background: #FFF3E0;
-}
-
-.emotion-bubble.major {
-  background: #FFE9E9;
 }
 
 @keyframes emotion-float {
@@ -594,6 +582,32 @@ page {
   50% { opacity: 1; transform: translateY(-12rpx); }
 }
 
+/* 生病病毒层：铺满舞台，四只病毒随机摆位（位置/大小/取哪一帧都由 JS 随机生成） */
+.germ-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* 单只病毒：完全静态，没有位移和缩放，只保留淡入淡出 */
+.germ {
+  position: absolute;
+  display: block;
+  animation: germ-fade 7.2s ease-in-out infinite;
+}
+
+/* 淡入淡出：只改透明度，周期 7.2 秒（淡入 1.6s → 停留 4s → 淡出 1.6s） */
+@keyframes germ-fade {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* 摸头语言气泡（原逗玩）：浮在宠物右上角的圆润小气泡 */
 .talk-bubble {
   position: absolute;
@@ -705,13 +719,32 @@ page {
 }
 
 .pet-photo.state-minor { animation: pet-wag 2.2s ease-in-out infinite; }
-.pet-photo.state-major { animation: pet-shake 1.4s ease-in-out infinite; }
+/* 大病：不再剧烈抖（那是「中招」的观感），改成无力地垂着，把画面让给周围扩散的病毒 */
+.pet-photo.state-major { animation: pet-sick 1.8s ease-in-out infinite; }
 
 .pet-photo.anim-wag { animation: pet-wag 0.9s ease-in-out; }
 .pet-photo.anim-shake { animation: pet-shake 0.8s ease-in-out; }
 .pet-photo.anim-pulse { animation: pet-pulse 0.8s ease-in-out; }
 .pet-photo.anim-spin { animation: pet-spin 0.9s ease-in-out; }
 .pet-photo.anim-jump { animation: pet-jump 0.9s ease-in-out; }
+/* 摸头：原地蹦两下 */
+.pet-photo.anim-happy { animation: pet-happy 1.1s ease-in-out; }
+
+@keyframes pet-happy {
+  0%   { transform: translateY(0) scale(1) rotate(0deg); }
+  12%  { transform: translateY(-18rpx) scale(1.06) rotate(-3deg); }
+  26%  { transform: translateY(0) scale(0.98) rotate(2deg); }
+  42%  { transform: translateY(-12rpx) scale(1.04) rotate(3deg); }
+  58%  { transform: translateY(0) scale(1) rotate(0deg); }
+  70%  { transform: translateY(-3rpx) scale(1.01); }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+/* 生病时无力下垂：幅度很小，只做「没精神」的暗示 */
+@keyframes pet-sick {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  50% { transform: translateY(4rpx) rotate(-1.2deg) scale(0.985); }
+}
 
 @keyframes pet-wag {
   0%, 100% { transform: rotate(0deg) scale(1); }

@@ -906,67 +906,6 @@ function layoutStage(items, zone, fed) {
   return out
 }
 
-/**
- * 【调试用】切换三种小动物展示状态：
- * 两种状态，都会带上 6 只萌可：
- * mode='mix'     → 萌可 + 其他小动物（30 级，无蛋）
- * mode='mixEgg'  → 萌可 + 其他小动物 + 蛋（70 级蛋刚出现，还没到 80 级待孵化）
- */
-function debugAnimals(mode) {
-  var pet = read()
-  if (!pet) return { ok: false, message: '还没有萌宠' }
-  pet.dead = false
-  pet.deadAt = 0
-  pet.sick = false
-  pet.condition = 'healthy'
-  pet.hunger = 80
-  pet.clean = 80
-  pet.health = 80
-  pet.traveling = false
-  pet.travelEndAt = 0
-  pet.lastDailyAt = Date.now()
-  pet.eggHatched = false
-  pet.gifts = []
-  pet.quota = { feed: 5, bath: 5 }
-  // 兼容老存档：萌可相关字段可能还不存在
-  if (!pet.mengkeSeen) pet.mengkeSeen = {}
-  if (typeof pet.mengkeLastAt !== 'number') pet.mengkeLastAt = 0
-  if (typeof pet.mengkeMissTrips !== 'number') pet.mengkeMissTrips = 0
-
-  var withEgg = mode === 'mixEgg'
-  pet.stage = withEgg ? 70 : 30
-  pet.growth = withEgg ? 6950 : 2900
-
-  var ground = []
-  var sky = []
-  // 6 只萌可全部上舞台
-  for (var k = 0; k < MENGKE_GIFTS.length; k++) {
-    ground.push(MENGKE_GIFTS[k])
-    pet.mengkeSeen[MENGKE_GIFTS[k].id] = true
-  }
-  // 再配 4 只普通小动物
-  var picks = ['frog', 'ladybug', 'snail', 'bird']
-  for (var i = 0; i < picks.length; i++) {
-    for (var j = 0; j < TRAVEL_GIFTS.length; j++) {
-      var g = TRAVEL_GIFTS[j]
-      if (g.id !== picks[i]) continue
-      ;(g.zone === 'sky' ? sky : ground).push(g)
-      break
-    }
-  }
-  // 统一走网格排位，避免 9 只地面动物随机散落时互相压住
-  var laid = layoutStage(ground, 'ground', false).concat(layoutStage(sky, 'sky', false))
-  for (var n = 0; n < laid.length; n++) pet.gifts.push(laid[n])
-
-  pet.mengkeLastAt = Date.now()
-  pet.mengkeMissTrips = 0
-  save(pet)
-  return {
-    ok: true,
-    message: withEgg ? '调试：萌可 + 小动物 + 蛋' : '调试：萌可 + 小动物'
-  }
-}
-
 /** 【孵化用】标记蛋已孵化，避免 80 级后每次刷新都重播特效 */
 function markEggHatched() {
   var pet = read()
@@ -1007,7 +946,6 @@ module.exports = {
   feedGift: feedGift,
   markEggHatched: markEggHatched,
   getEggAnimals: getEggAnimals,
-  debugAnimals: debugAnimals,
   travelRemainingCount: travelRemaining,
   reset: reset,
   typeInfo: typeInfo

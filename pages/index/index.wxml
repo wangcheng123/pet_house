@@ -49,9 +49,13 @@
                   data-id="{{item.id}}">投喂</view>
             <image class="gift-animal-img" src="{{item.image}}" mode="aspectFit"></image>
           </view>
-          <image wx:if="{{!showSickGif && !playGif}}" class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
-          <image wx:if="{{showSickGif && !playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.sickGifSrc}}" mode="aspectFit"></image>
-          <image wx:if="{{playGif}}" class="pet-gif" style="{{photoStyle}}" src="{{pet.playGifSrc}}" mode="aspectFit"></image>
+          <image class="pet-photo {{stateAnimClass}} {{animClass}}" style="{{photoStyle}}" src="{{pet.image}}" mode="aspectFit"></image>
+          <!-- 生病：四周随机摆几只病毒（静态图，只做淡入淡出） -->
+          <view wx:if="{{sickMode}}" class="germ-layer">
+            <image wx:for="{{germs}}" wx:key="id" class="germ"
+                   src="/assets/germs/frames/germ_{{item.f}}.png"
+                   style="left:{{item.x}}rpx;top:{{item.y}}rpx;width:{{item.w}}rpx;height:{{item.h}}rpx;animation-delay:{{item.d}}s;"></image>
+          </view>
           <image wx:if="{{showHungryHalo}}" class="hungry-halo" src="/assets/icons/yunyun.png" mode="aspectFit"></image>
           <!-- 70 级：蛋可点；80 级：待孵化发光晃动，点击后孵化消失 -->
           <image wx:if="{{showEgg}}" class="pet-egg {{eggReady ? 'pet-egg-ready' : ''}} {{eggShaking ? 'pet-egg-shake' : ''}} {{eggHatching ? 'pet-egg-hatching' : ''}}"
