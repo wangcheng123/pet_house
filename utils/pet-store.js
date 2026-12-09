@@ -761,6 +761,55 @@ function getEggAnimals() {
   return list
 }
 
+/**
+ * 【调试用】切换两种小动物展示状态：
+ * mode='normal'  → 平时：30 级 + 几只可投喂的小动物
+ * mode='egg'     → 80 级待孵化：9 只全动物（不写存档，只播语音）
+ */
+function debugAnimals(mode) {
+  var pet = read()
+  if (!pet) return { ok: false, message: '还没有萌宠' }
+  pet.dead = false
+  pet.deadAt = 0
+  pet.sick = false
+  pet.condition = 'healthy'
+  pet.hunger = 80
+  pet.clean = 80
+  pet.health = 80
+  pet.traveling = false
+  pet.travelEndAt = 0
+  pet.lastDailyAt = Date.now()
+  pet.eggHatched = false
+  pet.gifts = []
+  pet.quota = { feed: 5, bath: 5 }
+
+  if (mode === 'egg') {
+    pet.stage = 80
+    pet.growth = 7900
+    save(pet)
+    return { ok: true, message: '调试：80 级待孵化（9 只全动物）' }
+  }
+
+  pet.stage = 30
+  pet.growth = 2900
+  var picks = ['frog', 'ladybug', 'snail', 'bird']
+  for (var i = 0; i < picks.length; i++) {
+    var g = null
+    for (var j = 0; j < TRAVEL_GIFTS.length; j++) {
+      if (TRAVEL_GIFTS[j].id === picks[i]) { g = TRAVEL_GIFTS[j]; break }
+    }
+    if (!g) continue
+    var pos = giftPosition(g, pet.gifts, g.zone)
+    pet.gifts.push({
+      id: g.id, name: g.name, image: g.image,
+      zone: g.zone, anim: g.anim || 'none',
+      x: pos.x, y: pos.y, fed: false
+    })
+  }
+  save(pet)
+  return { ok: true, message: '调试：平时（4 只可投喂）' }
+}
+
 /** 【孵化用】标记蛋已孵化，避免 80 级后每次刷新都重播特效 */
 function markEggHatched() {
   var pet = read()
@@ -794,6 +843,7 @@ module.exports = {
   feedGift: feedGift,
   markEggHatched: markEggHatched,
   getEggAnimals: getEggAnimals,
+  debugAnimals: debugAnimals,
   travelRemainingCount: travelRemaining,
   reset: reset,
   typeInfo: typeInfo

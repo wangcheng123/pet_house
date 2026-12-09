@@ -2,7 +2,7 @@
 <navigation-bar title="萌宠小屋" back="{{false}}" color="#4A3B32" background="#FFF6EE"></navigation-bar>
 
 <scroll-view class="scrollarea" scroll-y type="list">
-  <view class="page {{dead ? 'dead-mode' : ''}}">
+  <view class="page {{dead ? 'dead-mode' : ''}}" bindtap="onPageTap">
 
     <!-- 创建萌宠 -->
     <view wx:if="{{!pet}}" class="card create-card">
@@ -114,6 +114,10 @@
           <view class="hero-link" bindtap="onGoGuide">
             <image class="hero-link-icon" src="{{icon.thought}}" mode="aspectFit"></image>
             <text>玩法说明</text>
+          </view>
+          <view class="hero-link hero-link-debug" bindtap="onDebugAnimals">
+            <image class="hero-link-icon" src="{{icon.seed}}" mode="aspectFit"></image>
+            <text>调试小动物</text>
           </view>
         </view>
       </view>

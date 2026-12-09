@@ -806,6 +806,11 @@ page {
   color: #D8845B;
 }
 
+.hero-link-debug {
+  background: #EAF7EE;
+  color: #5B9A78;
+}
+
 .hero-link-icon {
   width: 30rpx;
   height: 30rpx;

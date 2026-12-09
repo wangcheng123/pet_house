@@ -677,8 +677,6 @@ Page({
    */
   onGiftTap: function (event) {
     if (this.blockIfDead()) return
-    // 80 级待孵化：小动物是纯展示，点击不投喂
-    if (this.data.eggReady) return
     var id = event.currentTarget.dataset.id
     if (!id) return
     var gifts = this.data.giftAnimals || []
@@ -697,8 +695,22 @@ Page({
       return
     }
 
+    // 80 级待孵化：全动物是来告别的，点一下有语音，但不能投喂、不出气泡
+    if (this.data.eggReady) {
+      petAudio.playFile('/assets/audio/qiumi.mp3')
+      this.setData({ activeFeedGiftId: '' })
+      return
+    }
+
     petAudio.playFile(gift.fed ? '/assets/audio/baole.mp3' : '/assets/audio/qiumi.mp3')
     this.setData({ activeFeedGiftId: gift.fed ? '' : id })
+  },
+
+  /** 点页面其它地方：收起小动物头顶的投喂气泡 */
+  onPageTap: function () {
+    if (this.data.activeFeedGiftId) {
+      this.setData({ activeFeedGiftId: '' })
+    }
   },
 
   /**
@@ -787,6 +799,17 @@ Page({
     wx.navigateTo({ url: '/pkgGallery/pages/guide/guide' })
   },
 
+  /** 调试：点一下在「平时可投喂小动物」与「80 级待孵化全动物」之间切换 */
+  onDebugAnimals: function () {
+    var mode = this.debugAnimalsMode === 'egg' ? 'normal' : 'egg'
+    this.debugAnimalsMode = mode
+    this.hatchTriggered = false
+    this.setData({ eggReady: false, eggHatching: false, eggShaking: false, activeFeedGiftId: '' })
+    var result = store.debugAnimals(mode)
+    wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
+    this.refresh()
+  },
+
   /** 点击蛋：80 级待孵化时点击孵化消失；普通状态点一下晃动 + 播放生日语音 */
   onEggTap: function () {
     if (this.blockIfDead()) return
@@ -836,6 +859,7 @@ Page({
       activeFeedGiftId: ''
     })
     that.hatchTriggered = false
+    that.debugAnimalsMode = ''
     that.refresh()
   },
 
