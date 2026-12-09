@@ -42,6 +42,24 @@ var TRAVEL_GIFTS = [
   { id: 'dragonfly', name: '小蜻蜓', image: '/assets/travel/dragonfly.png', zone: 'sky', anim: 'float' }
 ]
 
+// 旅行稀有礼物「萌可」：6 只，全部地面、无动画，位置参考青蛙
+var MENGKE_GIFTS = [
+  { id: 'mengke1', name: '萌可一号', image: '/assets/travel/mengke/mengke1.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke2', name: '萌可二号', image: '/assets/travel/mengke/mengke2.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke3', name: '萌可三号', image: '/assets/travel/mengke/mengke3.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke4', name: '萌可四号', image: '/assets/travel/mengke/mengke4.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke5', name: '萌可五号', image: '/assets/travel/mengke/mengke5.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke6', name: '萌可六号', image: '/assets/travel/mengke/mengke6.png', zone: 'ground', anim: 'none' }
+]
+var MENGKE_CHANCE = 0.1
+var MENGKE_TRIES_LIMIT = 6
+var MENGKE_IDLE_DAYS = 3
+var MENGKE_COOLDOWN_DAYS = 2
+var MENGKE_ID_SET = {}
+for (var mkInit = 0; mkInit < MENGKE_GIFTS.length; mkInit++) {
+  MENGKE_ID_SET[MENGKE_GIFTS[mkInit].id] = true
+}
+
 // 不用吃东西的礼物：小发夹不是小动物，不能投喂
 var NO_FEED_GIFTS = { clip: true }
 // 投喂小动物的成长奖励
@@ -69,6 +87,10 @@ function read() {
   try {
     var pet = wx.getStorageSync(STORAGE_KEY) || null
     if (pet && Array.isArray(pet.gifts)) {
+      // 下面的纠错包含随机重排位，所以纠正后必须立刻落盘。
+      // 否则每次 refresh（每 30 秒一次）都会重新随机一遍，
+      // 小动物会在屏幕上反复跳位置。
+      var before = JSON.stringify(pet.gifts)
       for (var i = 0; i < pet.gifts.length; i++) {
         var g = pet.gifts[i]
         if (!g) continue
@@ -96,6 +118,13 @@ function read() {
       }
       // 二次防重叠：按序重摆（只挪冲突的）
       resolveGiftOverlaps(pet.gifts)
+      if (JSON.stringify(pet.gifts) !== before) {
+        try {
+          wx.setStorageSync(STORAGE_KEY, pet)
+        } catch (err) {
+          // 写失败就沿用本次内存里的修正结果，不影响展示
+        }
+      }
     }
     return pet
   } catch (error) {
@@ -113,8 +142,11 @@ function resolveGiftOverlaps(gifts) {
     for (var j = 0; j < i; j++) {
       var e = gifts[j]
       if (!e || e.zone !== g.zone) continue
-      var minDx = g.zone === 'ground' ? 13 : 16
-      var minDy = g.zone === 'ground' ? 8 : 12
+      // 阈值必须和 giftPosition 保持一致（地面 12/7，天空 15/11）。
+      // 这里原来用更严的 13/8，导致 80 级网格合影（纵向正好差 7）被判成
+      // 处处重叠，每次读取都重新随机排位，小动物会反复跳位置。
+      var minDx = g.zone === 'ground' ? 12 : 15
+      var minDy = g.zone === 'ground' ? 7 : 11
       if (Math.abs(e.x - g.x) < minDx && Math.abs(e.y - g.y) < minDy) {
         conflict = true
         break
@@ -202,16 +234,19 @@ function sync(pet, now) {
     pet.quota = { feed: BASE_QUOTA.feed, bath: BASE_QUOTA.bath }
     changed = true
   }
-  // 礼物也在每天凌晨清零，用独立的 giftDate 判断
+  // 礼物每天凌晨清零，但萌可是永久收藏，不清掉
   if (pet.giftDate !== today) {
     if (pet.gifts && pet.gifts.length) {
-      pet.gifts = []
+      pet.gifts = pet.gifts.filter(function (g) { return g && MENGKE_ID_SET[g.id] })
       changed = true
     }
     pet.giftDate = today
     changed = true
   }
   if (!pet.gifts) pet.gifts = []
+  if (!pet.mengkeSeen) pet.mengkeSeen = {}
+  if (typeof pet.mengkeLastAt !== 'number') pet.mengkeLastAt = 0
+  if (typeof pet.mengkeMissTrips !== 'number') pet.mengkeMissTrips = 0
 
   if (pet.traveling && time >= pet.travelEndAt) {
     pet.traveling = false
@@ -268,6 +303,11 @@ function sync(pet, now) {
     pet.condition = 'dead'
     pet.traveling = false
     pet.travelEndAt = 0
+    // 萌宠离开：小屋里的旅行礼物与萌可全部清空，重新领养后重新收集
+    pet.gifts = []
+    pet.mengkeSeen = {}
+    pet.mengkeLastAt = 0
+    pet.mengkeMissTrips = 0
     addLog(pet, '健康归零，' + pet.name + ' 离开了…', time)
     return save(pet)
   }
@@ -278,6 +318,14 @@ function sync(pet, now) {
     if (pet.condition !== 'dead' || pet.sick) {
       pet.condition = 'dead'
       pet.sick = false
+      changed = true
+    }
+    // 兼容「升级前就已经死亡」的老存档：礼物与萌可也要清掉
+    if ((pet.gifts && pet.gifts.length) || (pet.mengkeSeen && Object.keys(pet.mengkeSeen).length)) {
+      pet.gifts = []
+      pet.mengkeSeen = {}
+      pet.mengkeLastAt = 0
+      pet.mengkeMissTrips = 0
       changed = true
     }
     if (changed) save(pet)
@@ -329,6 +377,10 @@ function create(name, type) {
     travelEndAt: 0,
     travelDate: null,
     travelCount: 0,
+    // 萌可：seen 记录哪几只已出现过（集齐 6 只不再出）；lastAt 用于 2 天冷却；missTrips 连续未出次数
+    mengkeSeen: {},
+    mengkeLastAt: 0,
+    mengkeMissTrips: 0,
     gifts: [],
     giftDate: null,
     createdAt: now,
@@ -468,14 +520,70 @@ function pickGift() {
   return TRAVEL_GIFTS[idx]
 }
 
+/** 萌可是否已经集齐 6 只（seen 里出现过的 id 数） */
+function mengkeAllSeen(pet) {
+  var seen = pet.mengkeSeen || {}
+  var count = 0
+  for (var i = 0; i < MENGKE_GIFTS.length; i++) {
+    if (seen[MENGKE_GIFTS[i].id]) count++
+  }
+  return count >= MENGKE_GIFTS.length
+}
+
 /**
- * 旅行回家时结算礼物：
- * 从「尚未拥有」的礼物里随机挑一个（不重复），
- * 地面/天空分配不重叠的位置。
- * 全部集齐后就不再带回（旅行为空手而归）。
+ * 本次旅行是否触发萌可：
+ * - 6 只都出现过：永不再出
+ * - 2 天冷却期内：不出，且这次旅行不计入「连续未出次数」
+ * - 冷却结束后：连续 6 次旅行未出 或 满 3 天未出 → 必出
+ * - 否则 10% 概率
  */
+function shouldSpawnMengke(pet, now) {
+  if (!pet || mengkeAllSeen(pet)) return { spawn: false, countMiss: false }
+
+  var lastAt = pet.mengkeLastAt || 0
+  var cooldownEnd = lastAt + MENGKE_COOLDOWN_DAYS * DAY
+
+  // 冷却期内：一律不出，也不累计未出次数
+  if (lastAt && now < cooldownEnd) return { spawn: false, countMiss: false }
+
+  // miss 是「此前已连续未出次数」，这次是第 miss+1 次；第 6 次就该必出
+  var miss = pet.mengkeMissTrips || 0
+  var daysUp = !!lastAt && now >= cooldownEnd + MENGKE_IDLE_DAYS * DAY
+  if (miss >= MENGKE_TRIES_LIMIT - 1 || daysUp || Math.random() < MENGKE_CHANCE) {
+    return { spawn: true, countMiss: false }
+  }
+  return { spawn: false, countMiss: true }
+}
+
+/** 旅行回家结算：先判萌可（替代普通礼物），否则按原有普通礼物逻辑 */
 function giftForReturn(pet) {
   if (!pet.gifts) pet.gifts = []
+  if (!pet.mengkeSeen) pet.mengkeSeen = {}
+  if (typeof pet.mengkeLastAt !== 'number') pet.mengkeLastAt = 0
+  if (typeof pet.mengkeMissTrips !== 'number') pet.mengkeMissTrips = 0
+
+  var now = Date.now()
+  var verdict = shouldSpawnMengke(pet, now)
+  if (verdict.countMiss) pet.mengkeMissTrips = (pet.mengkeMissTrips || 0) + 1
+
+  if (verdict.spawn) {
+    // 从还没出现过的萌可里随机挑一只（不重复）
+    var unseen = MENGKE_GIFTS.filter(function (m) { return !pet.mengkeSeen[m.id] })
+    if (unseen.length) {
+      var mk = unseen[Math.floor(Math.random() * unseen.length)]
+      var mkPos = giftPosition(mk, pet.gifts, mk.zone)
+      pet.gifts.push({
+        id: mk.id, name: mk.name, image: mk.image,
+        zone: mk.zone, anim: mk.anim || 'none',
+        x: mkPos.x, y: mkPos.y
+      })
+      pet.mengkeSeen[mk.id] = true
+      pet.mengkeLastAt = now
+      pet.mengkeMissTrips = 0
+      return mk
+    }
+  }
+
   var owned = {}
   for (var i = 0; i < pet.gifts.length; i++) owned[pet.gifts[i].id] = true
 
@@ -740,31 +848,69 @@ function eggGrowthFrozen(pet) {
   return !!pet && !pet.dead && !pet.eggHatched && (1 + Math.floor(pet.growth / 100)) >= 80
 }
 
-/** 80 级待孵化：所有小动物伙伴都回到舞台（纯展示，不可投喂） */
-function getEggAnimals() {
-  var list = []
+/**
+ * 80 级待孵化：所有小动物伙伴都回到舞台（纯展示，不可投喂）。
+ * 玩家已经收集到的萌可也要留在台上，避免「80 级换成固定 9 只」把萌可整批抹掉。
+ * 这里用固定网格排位而不是随机散落：地面最多 11 只（5 只告别动物 + 6 只萌可），
+ * 随机摆放会大面积互相压住，网格能保证不重叠，也更像一张合影。
+ * 只影响展示数据，蛋的孵化判定（eggReady / markEggHatched）不经过这里。
+ */
+function getEggAnimals(pet) {
+  var ground = []
+  var sky = []
   for (var i = 0; i < TRAVEL_GIFTS.length; i++) {
     var g = TRAVEL_GIFTS[i]
     if (g.id === 'clip') continue  // 小发夹不是小动物
-    var pos = giftPosition(g, list, g.zone)
-    list.push({
-      id: g.id,
-      name: g.name,
-      image: g.image,
-      zone: g.zone,
-      anim: g.anim || 'none',
-      x: pos.x,
-      y: pos.y,
-      fed: true
-    })
+    ;(g.zone === 'sky' ? sky : ground).push(g)
   }
-  return list
+  // 补上存档里已收集的萌可（全部在地面）
+  var gifts = (pet && pet.gifts) || []
+  for (var m = 0; m < gifts.length; m++) {
+    var mg = gifts[m]
+    if (mg && MENGKE_ID_SET[mg.id]) ground.push(mg)
+  }
+  return layoutStage(ground, 'ground', true).concat(layoutStage(sky, 'sky', true))
 }
 
 /**
- * 【调试用】切换两种小动物展示状态：
- * mode='normal'  → 平时：30 级 + 几只可投喂的小动物
- * mode='egg'     → 80 级待孵化：9 只全动物（不写存档，只播语音）
+ * 把一组小动物按网格铺在 zone 区域内，保证互不重叠。
+ * @param {boolean} fed 展示用 true（不显示投喂气泡）；调试用 false（可投喂）
+ */
+function layoutStage(items, zone, fed) {
+  var n = items.length
+  if (!n) return []
+  var isGround = zone === 'ground'
+  var yMin = isGround ? 78 : 18
+  var yMax = isGround ? 92 : 52
+  var xMin = isGround ? 7 : 6
+  var xMax = isGround ? 93 : 94
+  // 地面最多 6 列，超过就折成 2 行；天空最多 4 列一行
+  var cols = Math.min(isGround ? 6 : 4, n)
+  var rows = Math.ceil(n / cols)
+  var out = []
+  for (var i = 0; i < n; i++) {
+    var it = items[i]
+    var r = Math.floor(i / cols)
+    var c = i % cols
+    out.push({
+      id: it.id,
+      name: it.name,
+      image: it.image,
+      zone: zone,
+      anim: it.anim || 'none',
+      x: Math.round((xMin + ((c + 0.5) / cols) * (xMax - xMin)) * 10) / 10,
+      y: Math.round((yMin + ((r + 0.5) / rows) * (yMax - yMin)) * 10) / 10,
+      fed: fed !== false
+    })
+  }
+  return out
+}
+
+/**
+ * 【调试用】切换三种小动物展示状态：
+ * 两种状态，都会带上 6 只萌可：
+ * mode='mix'     → 萌可 + 其他小动物（30 级，无蛋）
+ * mode='mixEgg'  → 萌可 + 其他小动物 + 蛋（70 级蛋刚出现，还没到 80 级待孵化）
  */
 function debugAnimals(mode) {
   var pet = read()
@@ -782,32 +928,43 @@ function debugAnimals(mode) {
   pet.eggHatched = false
   pet.gifts = []
   pet.quota = { feed: 5, bath: 5 }
+  // 兼容老存档：萌可相关字段可能还不存在
+  if (!pet.mengkeSeen) pet.mengkeSeen = {}
+  if (typeof pet.mengkeLastAt !== 'number') pet.mengkeLastAt = 0
+  if (typeof pet.mengkeMissTrips !== 'number') pet.mengkeMissTrips = 0
 
-  if (mode === 'egg') {
-    pet.stage = 80
-    pet.growth = 7900
-    save(pet)
-    return { ok: true, message: '调试：80 级待孵化（9 只全动物）' }
+  var withEgg = mode === 'mixEgg'
+  pet.stage = withEgg ? 70 : 30
+  pet.growth = withEgg ? 6950 : 2900
+
+  var ground = []
+  var sky = []
+  // 6 只萌可全部上舞台
+  for (var k = 0; k < MENGKE_GIFTS.length; k++) {
+    ground.push(MENGKE_GIFTS[k])
+    pet.mengkeSeen[MENGKE_GIFTS[k].id] = true
   }
-
-  pet.stage = 30
-  pet.growth = 2900
+  // 再配 4 只普通小动物
   var picks = ['frog', 'ladybug', 'snail', 'bird']
   for (var i = 0; i < picks.length; i++) {
-    var g = null
     for (var j = 0; j < TRAVEL_GIFTS.length; j++) {
-      if (TRAVEL_GIFTS[j].id === picks[i]) { g = TRAVEL_GIFTS[j]; break }
+      var g = TRAVEL_GIFTS[j]
+      if (g.id !== picks[i]) continue
+      ;(g.zone === 'sky' ? sky : ground).push(g)
+      break
     }
-    if (!g) continue
-    var pos = giftPosition(g, pet.gifts, g.zone)
-    pet.gifts.push({
-      id: g.id, name: g.name, image: g.image,
-      zone: g.zone, anim: g.anim || 'none',
-      x: pos.x, y: pos.y, fed: false
-    })
   }
+  // 统一走网格排位，避免 9 只地面动物随机散落时互相压住
+  var laid = layoutStage(ground, 'ground', false).concat(layoutStage(sky, 'sky', false))
+  for (var n = 0; n < laid.length; n++) pet.gifts.push(laid[n])
+
+  pet.mengkeLastAt = Date.now()
+  pet.mengkeMissTrips = 0
   save(pet)
-  return { ok: true, message: '调试：平时（4 只可投喂）' }
+  return {
+    ok: true,
+    message: withEgg ? '调试：萌可 + 小动物 + 蛋' : '调试：萌可 + 小动物'
+  }
 }
 
 /** 【孵化用】标记蛋已孵化，避免 80 级后每次刷新都重播特效 */
@@ -815,6 +972,11 @@ function markEggHatched() {
   var pet = read()
   if (!pet) return { ok: false, message: '还没有萌宠' }
   pet.eggHatched = true
+  // 孵化＝这段旅程结束：小屋里的旅行礼物与萌可收藏一并重置
+  pet.gifts = []
+  pet.mengkeSeen = {}
+  pet.mengkeLastAt = 0
+  pet.mengkeMissTrips = 0
   save(pet)
   return { ok: true, message: '蛋已孵化' }
 }
@@ -824,6 +986,8 @@ module.exports = {
   BUILTIN_TASKS: BUILTIN_TASKS,
   BASE_QUOTA: BASE_QUOTA,
   NO_FEED_GIFTS: NO_FEED_GIFTS,
+  MENGKE_GIFTS: MENGKE_GIFTS,
+  MENGKE_ID_SET: MENGKE_ID_SET,
   GIFT_FEED_GROWTH: GIFT_FEED_GROWTH,
   DAILY_HUNGER_COST: DAILY_HUNGER_COST,
   DAILY_CLEAN_COST: DAILY_CLEAN_COST,

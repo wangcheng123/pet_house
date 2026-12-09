@@ -50,23 +50,14 @@ var ANIM = {
   feed: { cls: 'anim-wag', icon: ICON.food, text: '撒娇～' },
   bath: { cls: 'anim-shake', icon: ICON.soap, text: '洗香香' },
   medicine: { cls: 'anim-pulse', icon: ICON.med, text: '乖乖吃药' },
-  play: { cls: 'anim-spin', icon: ICON.ball, text: '转圈圈' },
   travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' },
-  pet: { cls: 'anim-pulse', icon: ICON.heart, text: '嘿嘿～' },
+  // 摸头不再走这里：健康时用逗玩动图 + 粒子（showPlayEffect）
   // 健康低于 50 时改成饥饿提示：头上冒星星，摸它会说饿
   hungry: { cls: 'anim-pulse', icon: ICON.food, text: '饿啦，投喂我～' },
   // 生病时摸它：不给「嘿嘿」这种开心气泡，换成求助
   sick: { cls: 'anim-pulse', icon: ICON.pain, text: '帮帮我…' },
   task: { cls: 'anim-jump', icon: ICON.star, text: '你真棒！' }
 }
-
-// 逗玩时随机弹出的语言气泡
-var PLAY_TALKS = [
-  '不理我？我要生气三秒钟！',
-  '啾咪～给你一个小爱心！',
-  '人家才没有偷懒呢！',
-  '摸摸头嘛～'
-]
 
 // 任务清单：后续增加任务选项时，往这里追加即可。
 // action 对应 pet-store 里的动作，完成后播放 task 场景语音。
@@ -133,7 +124,8 @@ Page({
     taskIcon: '',
     tasks: [],
     quota: { feed: 0, bath: 0 },
-    gifts: [],
+    // 小动物只保留 giftAnimals 一份：wxml 用的是它，
+    // 再存一份 gifts 会让每次 setData 多传一遍同样的数组
     giftAnimals: [],
     // 当前点开投喂气泡的小动物 id（纯 UI 状态，不写进存档）
     activeFeedGiftId: '',
@@ -149,11 +141,8 @@ Page({
     newTaskReward: 'feed'
   },
 
-  onLoad: function () {
-    this.refresh()
-  },
-
   onShow: function () {
+    // 首次进入由 onShow 负责刷新，onLoad 不再重复刷新一次
     this.refresh()
     this.clearTimer()
     this.timer = setInterval(() => this.refresh(), 30000)
@@ -167,31 +156,40 @@ Page({
   },
 
   onUnload: function () {
-    this.clearTimer()
+    // 卸载后 setData 会失败，这里跳过收尾的那次 setData
+    this.clearTimer(true)
+    this.unlockVoice()
     petAudio.destroy()
   },
 
-  clearTimer: function () {
+  /**
+   * 清理页面级定时器。所有 setTimeout/setInterval 都登记在实例字段上，
+   * 否则回调闭包会一直持有页面实例，页面卸载后还会触发 setData。
+   * @param {boolean} skipData 页面卸载时传 true：卸载后不能再 setData
+   */
+  clearTimer: function (skipData) {
+    var that = this
+    // 需要按 clearInterval 清理的字段
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
     }
-    if (this.animTimer) {
-      clearTimeout(this.animTimer)
-      this.animTimer = null
+    var timeoutKeys = [
+      'animTimer', 'animStartTimer', 'playEffectTimer', 'playEffectStartTimer',
+      'tapTimer', 'taskTimer', 'eggShakeTimer', 'voiceLockTimer',
+      'hatchTimer', 'swipeResetTimer'
+    ]
+    for (var i = 0; i < timeoutKeys.length; i++) {
+      var key = timeoutKeys[i]
+      if (!that[key]) continue
+      clearTimeout(that[key])
+      that[key] = null
     }
-    if (this.animStartTimer) {
-      clearTimeout(this.animStartTimer)
-      this.animStartTimer = null
-    }
-    if (this.playEffectTimer) {
-      clearTimeout(this.playEffectTimer)
-      this.playEffectTimer = null
-    }
-    // 定时器被清理时同步收起逗玩动效，避免气泡残留
-    if (this.data && (this.data.playTalk || this.data.playGif || this.data.playEffect)) {
-      this.setData({ playEffect: false, playGif: false, playTalk: '' })
-    }
+    // 语音锁的定时器被清掉后锁也要一并释放，否则会一直点不动
+    this.voiceLock = false
+    if (skipData) return
+    // 定时器被清理时同步收起摸头动效，避免气泡残留
+    this.hidePlayEffect()
   },
 
   playAnim: function (config) {
@@ -207,40 +205,42 @@ Page({
     }, 20)
   },
 
-  // 随机取一条逗玩气泡，避免和上一次重复
-  pickPlayTalk: function () {
-    var last = this.lastPlayTalk
-    var pool = PLAY_TALKS.filter(function (item) {
-      return item !== last
-    })
-    var text = pool[Math.floor(Math.random() * pool.length)]
-    this.lastPlayTalk = text
-    return text
-  },
-
-  showPlayEffect: function () {
+  /**
+   * 摸头成功后的反馈动效：宠物动图 + 粒子 + 语言气泡。
+   * 语音由调用方播放，这里只管画面，2.2 秒后自动收起。
+   * @param {string} line 气泡文案（空字符串则不显示气泡）
+   */
+  showPlayEffect: function (line) {
     var that = this
-    var pet = this.data.pet
+    // 连点时把上一轮的「起播」和「收起」两个定时器都撤掉，
+    // 否则旧定时器没人清理，会和新一轮抢着收起动效
     if (this.playEffectTimer) clearTimeout(this.playEffectTimer)
+    if (this.playEffectStartTimer) clearTimeout(this.playEffectStartTimer)
     this.setData({ playEffect: false, playGif: false, playTalk: '' })
 
-    // 逗玩语音包：三句随机轮换（猫/兔共用猫声音色，狗用狗声音色）
-    var line = ''
-    if (pet && !pet.dead) {
-      var played = petAudio.playPlay(pet.type, function () {
-        // 音频结束后若气泡还在，交给定时器收掉即可
-      })
-      line = played && played.text ? played.text : this.pickPlayTalk()
-    } else {
-      line = this.pickPlayTalk()
-    }
-
-    setTimeout(function () {
-      that.setData({ playEffect: true, playGif: true, playTalk: line })
+    this.playEffectStartTimer = setTimeout(function () {
+      that.playEffectStartTimer = null
+      that.setData({ playEffect: true, playGif: true, playTalk: line || '' })
       that.playEffectTimer = setTimeout(function () {
+        that.playEffectTimer = null
         that.setData({ playEffect: false, playGif: false, playTalk: '' })
       }, 2200)
     }, 20)
+  },
+
+  /** 立刻收起摸头动效（语音结束时用，避免气泡比声音多留几秒） */
+  hidePlayEffect: function () {
+    if (this.playEffectTimer) {
+      clearTimeout(this.playEffectTimer)
+      this.playEffectTimer = null
+    }
+    if (this.playEffectStartTimer) {
+      clearTimeout(this.playEffectStartTimer)
+      this.playEffectStartTimer = null
+    }
+    if (this.data && (this.data.playTalk || this.data.playGif || this.data.playEffect)) {
+      this.setData({ playEffect: false, playGif: false, playTalk: '' })
+    }
   },
 
   refresh: function () {
@@ -253,6 +253,7 @@ Page({
         playGif: false, showSickGif: false, showHungryHalo: false, showEgg: false,
         eggShaking: false, eggHatching: false, eggReady: false,
         moodIcon: '', moodText: '', dead: false,
+        giftAnimals: [], activeFeedGiftId: '',
         playTalk: '', playEffect: false
       })
       return
@@ -325,6 +326,16 @@ Page({
     var size = Math.min(380, 300 + (pet.stage - 1) * 20)
     // 80 级：蛋进入待孵化状态（只出效果，等点击）
     var eggReady = pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling
+    // 小动物展示范围（萌可也走这里，必须同步收缩）：
+    // 死亡 → 全部消失；80 级待孵化 → 9 只普通动物告别；
+    // 80 级已孵化未领养 → 空；平时 → 旅行礼物 + 永久收藏的萌可
+    var giftAnimals = []
+    if (eggReady) {
+      // 80 级：9 只告别动物 + 已收集的萌可都在台上（不影响蛋的孵化）
+      giftAnimals = store.getEggAnimals(pet)
+    } else if (!pet.dead && pet.stage < 80) {
+      giftAnimals = pet.gifts || []
+    }
 
     this.setData({
       pet: viewPet,
@@ -353,9 +364,7 @@ Page({
       eggReady: eggReady,
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
-      gifts: pet.gifts || [],
-      // 80 级待孵化：所有小动物都回到舞台；平时只显示旅行带回的礼物
-      giftAnimals: eggReady ? store.getEggAnimals() : (pet.gifts || []),
+      giftAnimals: giftAnimals,
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
@@ -400,10 +409,8 @@ Page({
     var action = event.currentTarget.dataset.action
     var result = action === 'travel' ? store.startTravel() : store.applyAction(action)
     wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
-    if (result.ok) {
-      // 逗玩用动图 + 随机语言气泡，替代原来的“转圈圈”文字气泡
-      if (action === 'play') this.showPlayEffect()
-      else if (ANIM[action]) this.playAnim(ANIM[action])
+    if (result.ok && ANIM[action]) {
+      this.playAnim(ANIM[action])
     }
     this.refresh()
   },
@@ -570,7 +577,9 @@ Page({
     // 普通点击（没滑动）立刻清掉，保证紧接着能点完成按钮
     if (this.swipeMoved) {
       var that = this
-      setTimeout(function () {
+      if (this.swipeResetTimer) clearTimeout(this.swipeResetTimer)
+      this.swipeResetTimer = setTimeout(function () {
+        that.swipeResetTimer = null
         that.swipeMoved = false
       }, 120)
     } else {
@@ -583,25 +592,25 @@ Page({
    */
   setTaskSwipe: function (id, offset) {
     this.swipeOffset = offset
-    if (!this.swipeMap) this.swipeMap = {}
-    // 同一时间只展开一个，其余收起
+    // 按当前任务列表重建位移表：同一时间只展开一个，其余收起。
+    // 表完全由现存任务生成，已删除任务的 key 不会残留，
+    // 反复增删任务也不会让 swipeMap 越滚越大。
     var map = {}
-    for (var key in this.swipeMap) {
-      if (key !== id && this.swipeMap[key]) {
-        map[key] = 0
-      } else if (key === id) {
-        map[key] = offset
-      }
+    var tasks = this.data.tasks || []
+    for (var i = 0; i < tasks.length; i++) {
+      var tid = tasks[i].id
+      map[tid] = tid === id ? offset : 0
     }
-    map[id] = offset
+    // 列表还没刷新时兜底，保证本次调用记录的位移不丢
+    if (map[id] === undefined) map[id] = offset
     this.swipeMap = map
 
-    var tasks = this.data.tasks.map(function (item) {
+    var next = tasks.map(function (item) {
       var copy = Object.assign({}, item)
       copy.swipeX = map[item.id] || 0
       return copy
     })
-    this.setData({ tasks: tasks })
+    this.setData({ tasks: next })
   },
 
   /**
@@ -625,8 +634,11 @@ Page({
         if (!res.confirm) return
         var result = store.removeTask(pet, id)
         wx.showToast({ title: result.message, icon: 'none' })
-        if (this.swipeMap) delete this.swipeMap[id]
-        that.setTaskSwipe(id, 0)
+        // swipeMap 记着每个任务的左滑位移，任务删掉后要同步移除，
+        // 否则反复增删任务会让这张表一直变大（原写法 this 指向不是页面实例，删不掉）
+        if (that.swipeMap) delete that.swipeMap[id]
+        // 不再调 setTaskSwipe(id, 0)：它会把刚删掉的 id 重新写回位移表。
+        // 任务已从存档移除，refresh 重建列表后它的滑动状态自然消失
         that.refresh()
       }
     })
@@ -694,16 +706,53 @@ Page({
       this.setData({ activeFeedGiftId: '' })
       return
     }
+    // 上一句还没播完就不再响应点击，避免连点把语音反复打断重播
+    if (this.voiceLock) return
+
+    var that = this
+    var done = function () {
+      that.unlockVoice()
+    }
+    this.lockVoice()
 
     // 80 级待孵化：全动物是来告别的，点一下有语音，但不能投喂、不出气泡
     if (this.data.eggReady) {
-      petAudio.playFile('/assets/audio/qiumi.mp3')
+      petAudio.playFile('/assets/audio/qiumi.mp3', done)
       this.setData({ activeFeedGiftId: '' })
       return
     }
 
-    petAudio.playFile(gift.fed ? '/assets/audio/baole.mp3' : '/assets/audio/qiumi.mp3')
+    // 萌可仍是「未投喂=求喂、已投喂=吃饱」，只是再混入萌可专属录音一起随机
+    var normalVoice = gift.fed ? '/assets/audio/baole.mp3' : '/assets/audio/qiumi.mp3'
+    if (store.MENGKE_ID_SET[id]) {
+      petAudio.playMengke([normalVoice], done)
+    } else {
+      petAudio.playFile(normalVoice, done)
+    }
     this.setData({ activeFeedGiftId: gift.fed ? '' : id })
+  },
+
+  /**
+   * 宠物语音锁：摸头和小动物共用一把锁，保证同一时间只有一句语音在播。
+   * 语音播完前不再响应点击（防重复触摸、防重复播放）。
+   * 兜底 10 秒自动解锁——音频异常（不触发结束回调）时不至于永久点不动。
+   */
+  lockVoice: function () {
+    var that = this
+    this.voiceLock = true
+    if (this.voiceLockTimer) clearTimeout(this.voiceLockTimer)
+    this.voiceLockTimer = setTimeout(function () {
+      that.voiceLock = false
+      that.voiceLockTimer = null
+    }, 10000)
+  },
+
+  unlockVoice: function () {
+    if (this.voiceLockTimer) {
+      clearTimeout(this.voiceLockTimer)
+      this.voiceLockTimer = null
+    }
+    this.voiceLock = false
   },
 
   /** 点页面其它地方：收起小动物头顶的投喂气泡 */
@@ -724,39 +773,59 @@ Page({
     var result = store.feedGift(id)
     wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
     if (result.ok) {
-      // 投喂成功立刻播「饱了」，之后再点这只小动物也是这段
-      petAudio.playFile('/assets/audio/baole.mp3')
+      // 投喂成功立刻播「饱了」，之后再点这只小动物也是这段。
+      // 这句同样占用语音锁：播完之前不再响应小动物点击。
+      var that = this
+      this.unlockVoice()
+      this.lockVoice()
+      petAudio.playFile('/assets/audio/baole.mp3', function () {
+        that.unlockVoice()
+      })
       this.setData({ activeFeedGiftId: '' })
       this.refresh()
     }
   },
 
   /**
-   * 点击宠物：播「摸摸小脑袋」语音，并给一个轻轻晃动的反馈动画。
+   * 点击宠物 = 摸头。健康时播逗玩语音（三句随机）+ 对应文案气泡 + 动图粒子；
+   * 饿了/生病仍播提示语音。语音没播完前不再响应点击，防连点打断重播。
    */
   onPetTap: function () {
     if (this.blockIfDead()) return
     var pet = this.data.pet
     if (!pet) return
+    // 上一句还没播完就不再响应，避免连点把语音反复打断重播
+    if (this.voiceLock) return
+
     var that = this
-    // 健康低于 50 改成饥饿提示：播饥饿语音；大病仍播求助；健康才撒娇
-    var condition = pet.condition
-    // 健康低于 50 一律播饥饿语音（含大病、旅行中）
+    // 健康低于 50 一律播饥饿语音（含大病、旅行中）；不饿但大病播求助
     var hungry = pet.health < 50
-    var sick = !hungry && condition === 'major'
-    var scene = hungry ? 'hungry' : (sick ? 'sick' : 'touch')
-    var icon = hungry ? ICON.food : (sick ? ICON.pain : ICON.heart)
-    // 连点时打断上一句，避免语音叠着播
-    petAudio.play(scene, pet.type, function () {
-      that.setData({ tapIcon: '' })
+    var sick = !hungry && pet.condition === 'major'
+    var done = function () {
+      that.unlockVoice()
+    }
+    this.lockVoice()
+
+    if (hungry || sick) {
+      // 饿了/生病优先提示，不播逗玩语音
+      petAudio.play(hungry ? 'hungry' : 'sick', pet.type, done)
+      this.setData({ tapIcon: hungry ? ICON.food : ICON.pain })
+      if (this.tapTimer) clearTimeout(this.tapTimer)
+      this.tapTimer = setTimeout(function () {
+        that.tapTimer = null
+        that.setData({ tapIcon: '' })
+      }, sick ? 3000 : 2600)
+      // 饥饿/生病时不弹「嘿嘿～」的开心气泡
+      this.playAnim(hungry ? ANIM.hungry : ANIM.sick)
+      return
+    }
+
+    // 健康：摸头即逗玩，语音与气泡文案一一对应
+    var played = petAudio.playPlay(pet.type, function () {
+      that.hidePlayEffect()
+      done()
     })
-    this.setData({ tapIcon: icon })
-    if (this.tapTimer) clearTimeout(this.tapTimer)
-    this.tapTimer = setTimeout(function () {
-      that.setData({ tapIcon: '' })
-    }, sick ? 3000 : (hungry ? 2600 : 1600))
-    // 饥饿/生病时不弹「嘿嘿～」的开心气泡
-    this.playAnim(hungry ? ANIM.hungry : (sick ? ANIM.sick : ANIM.pet))
+    this.showPlayEffect(played && played.text ? played.text : '')
   },
 
   /**
@@ -799,9 +868,9 @@ Page({
     wx.navigateTo({ url: '/pkgGallery/pages/guide/guide' })
   },
 
-  /** 调试：点一下在「平时可投喂小动物」与「80 级待孵化全动物」之间切换 */
+  /** 调试：两态切换「萌可 + 其他小动物」↔「萌可 + 其他小动物 + 蛋」 */
   onDebugAnimals: function () {
-    var mode = this.debugAnimalsMode === 'egg' ? 'normal' : 'egg'
+    var mode = this.debugAnimalsMode === 'mix' ? 'mixEgg' : 'mix'
     this.debugAnimalsMode = mode
     this.hatchTriggered = false
     this.setData({ eggReady: false, eggHatching: false, eggShaking: false, activeFeedGiftId: '' })
@@ -821,7 +890,10 @@ Page({
       store.markEggHatched()
       var that = this
       this.setData({ eggReady: false, eggShaking: false, eggHatching: true })
-      setTimeout(function () {
+      // 定时器登记到实例上：页面在这 2.2 秒内被卸载时能撤掉，不会弹出孤儿弹窗
+      if (this.hatchTimer) clearTimeout(this.hatchTimer)
+      this.hatchTimer = setTimeout(function () {
+        that.hatchTimer = null
         wx.showModal({
           title: '蛋孵化啦！',
           content: '陪你走到 80 级的萌宠要启程了，重新领养一只新萌宠吧。',
@@ -860,6 +932,9 @@ Page({
     })
     that.hatchTriggered = false
     that.debugAnimalsMode = ''
+    // 换了新宠物，旧任务的左滑位移记录没有意义，直接丢掉
+    that.swipeMap = {}
+    that.swipeOffset = 0
     that.refresh()
   },
 

@@ -594,7 +594,7 @@ page {
   50% { opacity: 1; transform: translateY(-12rpx); }
 }
 
-/* 逗玩语言气泡：浮在宠物右上角的圆润小气泡 */
+/* 摸头语言气泡（原逗玩）：浮在宠物右上角的圆润小气泡 */
 .talk-bubble {
   position: absolute;
   /* 让开顶部 hero-top 角标 */
@@ -1547,6 +1547,12 @@ page {
 .dead-mode .task-add-btn,
 .dead-mode .hero-link {
   opacity: 0.45;
+}
+
+/* 调试入口在死亡态保持可点：否则宠物一死就再也点不到它，救不回来 */
+.dead-mode .hero-link-debug {
+  pointer-events: auto;
+  opacity: 1;
 }
 
 /* 离开提示卡片：放在灰暗区域之外，用深色强调 */

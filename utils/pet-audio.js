@@ -47,7 +47,7 @@ var SCENES = {
     dog: '/assets/audio/dog_hungry.mp3',
     rabbit: '/assets/audio/cat_hungry.mp3'
   },
-  // 逗玩：三句随机轮换（按 type 解析后再抽）
+  // 摸头（原「逗玩」按钮已并入摸头）：三句随机轮换（按 type 解析后再抽）
   play: {
     cat: [
       '/assets/audio/cat_play1.mp3',
@@ -67,7 +67,7 @@ var SCENES = {
   }
 }
 
-// 逗玩三句文案（与音频一一对应，供界面气泡展示）
+// 摸头三句文案（与音频一一对应，供界面气泡展示）
 var PLAY_LINES = [
   '亲亲，啵一个！',
   '今天也要喜欢我哦！',
@@ -79,6 +79,8 @@ var currentSrc = ''
 var onEnded = null
 // 上次播到的逗玩下标，避免连续重复同一句
 var lastPlayIndex = -1
+// 上次混音播放的 src，避免连续点击听到同一段
+var lastMixSrc = ''
 // 有音频正在播放但还没结束
 var pending = false
 // 页面进过后台（打开相册等原生页面），音频可能被系统中断，
@@ -235,7 +237,7 @@ function play(scene, type, callback) {
 }
 
 /**
- * 逗玩语音：随机播一句，并返回对应文案下标（-1 失败）。
+ * 摸头语音（原「逗玩」语音）：随机播一句，并返回对应文案下标（-1 失败）。
  * @param {string} type cat / dog / rabbit
  * @param {function} callback 播放结束回调
  * @return {{index:number, text:string}}
@@ -248,6 +250,58 @@ function playPlay(type, callback) {
   return { index: index, text: PLAY_LINES[index] || '' }
 }
 
+// ===== 萌可专属录音（assets/travel/mengke/audio）=====
+// 3 段常驻 + wanan.wav 只在 20:00-24:00 加入随机池（不是必播）
+var MENGKE_VOICES = [
+  '/assets/travel/mengke/audio/1636752c3e754eaca229dc51f9d20ac7.wav',
+  '/assets/travel/mengke/audio/5a6dfe8324cc4f508ffc62d1005a844d.wav',
+  '/assets/travel/mengke/audio/a52fe03b51194424a60321792f1f22a4.wav'
+]
+var MENGKE_NIGHT_VOICE = '/assets/travel/mengke/audio/wanan.wav'
+
+/** 是否处于 20:00-24:00 的晚安时段（0 点后 hour=0，自动排除） */
+function isNightWindow(now) {
+  var hour = (now || new Date()).getHours()
+  return hour >= 20
+}
+
+/** 萌可语音池：3 段常驻，晚安时段追加 wanan.wav */
+function mengkePool() {
+  var pool = MENGKE_VOICES.slice()
+  if (isNightWindow()) pool.push(MENGKE_NIGHT_VOICE)
+  return pool
+}
+
+/**
+ * 从池子里随机抽一段播放。
+ * 注意：不动 lastPlayIndex，避免打乱逗玩语音与文案的下标对应。
+ * @return {string} 实际播放的 src（空池返回 ''）
+ */
+function playPool(pool, callback) {
+  if (!pool || !pool.length) return ''
+  var idx = Math.floor(Math.random() * pool.length)
+  // 和上一次相同就顺延一位：连点时不重复同一段；
+  // 池子会随时段/投喂状态变化，顺延取模不会越界
+  if (pool.length > 1 && pool[idx] === lastMixSrc) {
+    idx = (idx + 1) % pool.length
+  }
+  var src = pool[idx]
+  lastMixSrc = src
+  playSrc(src, callback)
+  return src
+}
+
+/**
+ * 萌可小动物：平时求喂/吃饱语音与萌可专属录音一起随机。
+ * @param {string[]} extras 平时语音（未投喂 qiumi / 已投喂 baole）
+ */
+function playMengke(extras, callback) {
+  var pool = []
+  if (extras && extras.length) pool = pool.concat(extras)
+  pool = pool.concat(mengkePool())
+  return playPool(pool, callback)
+}
+
 /** 页面卸载时释放音频资源，避免内存泄漏 */
 function destroy() {
   destroyContext()
@@ -255,6 +309,7 @@ function destroy() {
   interrupted = false
   retried = 0
   lastPlayIndex = -1
+  lastMixSrc = ''
 }
 
 module.exports = {
@@ -262,6 +317,12 @@ module.exports = {
   playPlay: playPlay,
   PLAY_LINES: PLAY_LINES,
   markInterrupted: markInterrupted,
+  /** 萌可小动物：求喂/吃饱语音 + 萌可专属录音随机 */
+  playMengke: playMengke,
+  /** 当前是否在萌可晚安时段（20:00-24:00），调试/测试用 */
+  isNightWindow: isNightWindow,
+  /** 萌可语音池（调试用） */
+  mengkePool: mengkePool,
   /** 播放指定音频文件（如小动物的求喂/吃饱语音） */
   playFile: function (src, callback) {
     if (!src) return
