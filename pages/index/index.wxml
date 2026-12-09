@@ -115,10 +115,6 @@
             <image class="hero-link-icon" src="{{icon.thought}}" mode="aspectFit"></image>
             <text>玩法说明</text>
           </view>
-          <view class="hero-link hero-link-debug" bindtap="onDebugAnimals">
-            <image class="hero-link-icon" src="{{icon.seed}}" mode="aspectFit"></image>
-            <text>调试小动物</text>
-          </view>
         </view>
       </view>
 

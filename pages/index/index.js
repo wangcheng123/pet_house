@@ -868,17 +868,6 @@ Page({
     wx.navigateTo({ url: '/pkgGallery/pages/guide/guide' })
   },
 
-  /** 调试：两态切换「萌可 + 其他小动物」↔「萌可 + 其他小动物 + 蛋」 */
-  onDebugAnimals: function () {
-    var mode = this.debugAnimalsMode === 'mix' ? 'mixEgg' : 'mix'
-    this.debugAnimalsMode = mode
-    this.hatchTriggered = false
-    this.setData({ eggReady: false, eggHatching: false, eggShaking: false, activeFeedGiftId: '' })
-    var result = store.debugAnimals(mode)
-    wx.showToast({ title: result.message, icon: 'none', duration: 1800 })
-    this.refresh()
-  },
-
   /** 点击蛋：80 级待孵化时点击孵化消失；普通状态点一下晃动 + 播放生日语音 */
   onEggTap: function () {
     if (this.blockIfDead()) return
@@ -931,7 +920,6 @@ Page({
       activeFeedGiftId: ''
     })
     that.hatchTriggered = false
-    that.debugAnimalsMode = ''
     // 换了新宠物，旧任务的左滑位移记录没有意义，直接丢掉
     that.swipeMap = {}
     that.swipeOffset = 0

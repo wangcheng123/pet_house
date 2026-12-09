@@ -806,11 +806,6 @@ page {
   color: #D8845B;
 }
 
-.hero-link-debug {
-  background: #EAF7EE;
-  color: #5B9A78;
-}
-
 .hero-link-icon {
   width: 30rpx;
   height: 30rpx;
@@ -1547,12 +1542,6 @@ page {
 .dead-mode .task-add-btn,
 .dead-mode .hero-link {
   opacity: 0.45;
-}
-
-/* 调试入口在死亡态保持可点：否则宠物一死就再也点不到它，救不回来 */
-.dead-mode .hero-link-debug {
-  pointer-events: auto;
-  opacity: 1;
 }
 
 /* 离开提示卡片：放在灰暗区域之外，用深色强调 */
