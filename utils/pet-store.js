@@ -44,12 +44,12 @@ var TRAVEL_GIFTS = [
 
 // 旅行稀有礼物「萌可」：6 只，全部地面、无动画，位置参考青蛙
 var MENGKE_GIFTS = [
-  { id: 'mengke1', name: '萌可一号', image: '/assets/travel/mengke/mengke1.png', zone: 'ground', anim: 'none' },
-  { id: 'mengke2', name: '萌可二号', image: '/assets/travel/mengke/mengke2.png', zone: 'ground', anim: 'none' },
-  { id: 'mengke3', name: '萌可三号', image: '/assets/travel/mengke/mengke3.png', zone: 'ground', anim: 'none' },
-  { id: 'mengke4', name: '萌可四号', image: '/assets/travel/mengke/mengke4.png', zone: 'ground', anim: 'none' },
-  { id: 'mengke5', name: '萌可五号', image: '/assets/travel/mengke/mengke5.png', zone: 'ground', anim: 'none' },
-  { id: 'mengke6', name: '萌可六号', image: '/assets/travel/mengke/mengke6.png', zone: 'ground', anim: 'none' }
+  { id: 'mengke1', name: '爱心萌可', image: '/assets/travel/mengke/mengke1.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke2', name: 'Dabyi（达比）', image: '/assets/travel/mengke/mengke2.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke3', name: '神秘萌可', image: '/assets/travel/mengke/mengke3.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke4', name: '普蕾斯', image: '/assets/travel/mengke/mengke4.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke5', name: '泡泡萌可', image: '/assets/travel/mengke/mengke5.png', zone: 'ground', anim: 'none' },
+  { id: 'mengke6', name: '银光萌可', image: '/assets/travel/mengke/mengke6.png', zone: 'ground', anim: 'none' }
 ]
 var MENGKE_CHANCE = 0.1
 var MENGKE_TRIES_LIMIT = 6
@@ -58,6 +58,80 @@ var MENGKE_COOLDOWN_DAYS = 2
 var MENGKE_ID_SET = {}
 for (var mkInit = 0; mkInit < MENGKE_GIFTS.length; mkInit++) {
   MENGKE_ID_SET[MENGKE_GIFTS[mkInit].id] = true
+}
+
+// 萌可旧编号名 → 真实名字：用于迁移老存档里已写死的礼物 name 和历史日志文本
+var MENGKE_NAME_FIX = {
+  mengke1: '爱心萌可',
+  mengke2: 'Dabyi（达比）',
+  mengke3: '神秘萌可',
+  mengke4: '普蕾斯',
+  mengke5: '泡泡萌可',
+  mengke6: '银光萌可'
+}
+
+/** 把老存档里残留的旧编号名改成真实名字（礼物 + 日志） */
+function migrateMengkeNames(pet) {
+  if (!pet) return false
+  var changed = false
+  if (Array.isArray(pet.gifts)) {
+    for (var i = 0; i < pet.gifts.length; i++) {
+      var g = pet.gifts[i]
+      if (g && MENGKE_ID_SET[g.id] && MENGKE_NAME_FIX[g.id] && g.name !== MENGKE_NAME_FIX[g.id]) {
+        g.name = MENGKE_NAME_FIX[g.id]
+        changed = true
+      }
+    }
+  }
+  if (Array.isArray(pet.logs)) {
+    // 之前 mengke4 和 mengke5 都叫「泡泡萌可」，已迁移过的旅行日志无法从文本区分。
+    // 萌可是永久收藏，gifts 中的顺序即获得顺序；日志按时间倒序（最近在前）。
+    // 从最近的一端配对：只把能确定来自 mengke4 的旅行日志改成真名。
+    var bubbleLogs = []
+    for (var bli = 0; bli < pet.logs.length; bli++) {
+      var bl0 = pet.logs[bli]
+      if (bl0 && typeof bl0.text === 'string' && bl0.text.indexOf('旅行回来啦，还带回了一个泡泡萌可！') >= 0) {
+        bubbleLogs.push(bl0)
+      }
+    }
+    var bubbleGifts = []
+    if (Array.isArray(pet.gifts)) {
+      for (var bgi = 0; bgi < pet.gifts.length; bgi++) {
+        var bg0 = pet.gifts[bgi]
+        if (bg0 && (bg0.id === 'mengke4' || bg0.id === 'mengke5')) bubbleGifts.push(bg0)
+      }
+    }
+    var bubblePairs = Math.min(bubbleLogs.length, bubbleGifts.length)
+    for (var bpi = 0; bpi < bubblePairs; bpi++) {
+      if (bubbleGifts[bubbleGifts.length - 1 - bpi].id === 'mengke4') {
+        bubbleLogs[bpi].text = bubbleLogs[bpi].text.split('泡泡萌可').join('普蕾斯')
+        changed = true
+      }
+    }
+
+    // 旧名 → 新名，逐个替换历史日志文本
+    var oldToNew = {
+      '萌可一号': '爱心萌可',
+      '萌可二号': 'Dabyi（达比）',
+      '萌可三号': '神秘萌可',
+      '萌可四号': '普蕾斯',
+      '萌可五号': '泡泡萌可',
+      '萌可六号': '银光萌可'
+    }
+    for (var j = 0; j < pet.logs.length; j++) {
+      var log = pet.logs[j]
+      if (!log || typeof log.text !== 'string') continue
+      var text = log.text
+      for (var oldName in oldToNew) {
+        if (text.indexOf(oldName) >= 0) {
+          text = text.split(oldName).join(oldToNew[oldName])
+          changed = true
+        }
+      }
+      log.text = text
+    }
+  }
+  return changed
 }
 
 // 不用吃东西的礼物：小发夹不是小动物，不能投喂
@@ -86,6 +160,8 @@ function clamp(value, min, max) {
 function read() {
   try {
     var pet = wx.getStorageSync(STORAGE_KEY) || null
+    // 老存档迁移：萌可旧编号名 → 真实名字（礼物 + 历史日志），与礼物位置纠错一起落盘
+    var namesMigrated = migrateMengkeNames(pet)
     if (pet && Array.isArray(pet.gifts)) {
       // 下面的纠错包含随机重排位，所以纠正后必须立刻落盘。
       // 否则每次 refresh（每 30 秒一次）都会重新随机一遍，
@@ -118,12 +194,18 @@ function read() {
       }
       // 二次防重叠：按序重摆（只挪冲突的）
       resolveGiftOverlaps(pet.gifts)
-      if (JSON.stringify(pet.gifts) !== before) {
+      if (JSON.stringify(pet.gifts) !== before || namesMigrated) {
         try {
           wx.setStorageSync(STORAGE_KEY, pet)
         } catch (err) {
           // 写失败就沿用本次内存里的修正结果，不影响展示
         }
+      }
+    } else if (namesMigrated) {
+      try {
+        wx.setStorageSync(STORAGE_KEY, pet)
+      } catch (err) {
+        // 写失败就沿用本次内存里的修正结果，不影响展示
       }
     }
     return pet
@@ -578,7 +660,9 @@ function giftForReturn(pet) {
   for (var i = 0; i < pet.gifts.length; i++) owned[pet.gifts[i].id] = true
 
   var cands = TRAVEL_GIFTS.filter(function (g) { return !owned[g.id] })
-  if (!cands.length) return null   // 集齐了，空手而归
+  // 当天普通礼物已集齐时，不再空手：回退到完整池重新抽。
+  // 去重只看当天（普通礼物跨天会清空），当天内优先不重复，集齐后允许重复以保证每次都有收获。
+  if (!cands.length) cands = TRAVEL_GIFTS
 
   var pick = cands[Math.floor(Math.random() * cands.length)]
   var pos = giftPosition(pick, pet.gifts, pick.zone)
