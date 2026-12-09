@@ -112,8 +112,6 @@ Page({
     stateChips: [],
     showDirt: false,
     showHunger: false,
-    playCooldown: 0,
-    playRemaining: 3,
     playEffect: false,
     playGif: false,
     playTalk: '',
@@ -251,7 +249,7 @@ Page({
       this.setData({
         pet: null, logs: [], warnings: [], showMedicine: false,
         emotionIcon: '', stateAnimClass: '', stateChips: [],
-        showDirt: false, showHunger: false, playCooldown: 0, playRemaining: 3,
+        showDirt: false, showHunger: false,
         playGif: false, showSickGif: false, showHungryHalo: false, showEgg: false,
         eggShaking: false, eggHatching: false, eggReady: false,
         moodIcon: '', moodText: '', dead: false,
@@ -353,8 +351,6 @@ Page({
       showEgg: pet.stage >= EGG_STAGE && !pet.dead && !pet.traveling,
       // 80 级：蛋进入待孵化状态，只出效果，等用户点击后再消失
       eggReady: eggReady,
-      playCooldown: store.playCooldownMinutes(pet),
-      playRemaining: store.playRemaining(pet),
       tasks: this.buildTasks(pet),
       quota: store.getQuota(pet),
       gifts: pet.gifts || [],

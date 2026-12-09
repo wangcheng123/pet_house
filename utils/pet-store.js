@@ -9,8 +9,6 @@ var MINOR_LINE = 50
 var MAJOR_LINE = 20
 // 吃药后饥饿/干净补到的值，健康会回到该值并脱离大病（>MAJOR_LINE）
 var MEDICINE_HEAL = 25
-var PLAY_LIMIT = 3
-var PLAY_COOLDOWN = 15 * 60 * 1000
 // 每日基础配额：默认为 0，投喂/洗澡次数只能靠完成任务获得，每天 0 点清零
 var BASE_QUOTA = { feed: 0, bath: 0 }
 
@@ -180,15 +178,6 @@ function sync(pet, now) {
   var changed = false
   var previousCondition = pet.condition || getCondition(pet)
 
-  if (typeof pet.playsLeft !== 'number') pet.playsLeft = PLAY_LIMIT
-  if (!pet.playCooldownUntil) pet.playCooldownUntil = 0
-  if (pet.playCooldownUntil && time >= pet.playCooldownUntil) {
-    pet.playCooldownUntil = 0
-    pet.playsLeft = PLAY_LIMIT
-    addLog(pet, '休息好啦，又可以逗玩了', time)
-    changed = true
-  }
-
   // 跨天重置：任务完成记录清空
   var today = todayKey(time)
   if (!pet.taskRecord || pet.taskRecord.date !== today) {
@@ -346,8 +335,6 @@ function create(name, type) {
     lastDailyAt: now,
     lastTickAt: now,
     lastGrowthAt: now,
-    playsLeft: PLAY_LIMIT,
-    playCooldownUntil: 0,
     // 每日任务完成记录：{ date: 'YYYY-MM-DD', done: { taskId: 1 } }
     taskRecord: null,
     // 任务列表（可自定义增删）
@@ -383,11 +370,6 @@ function applyAction(action) {
     return { ok: false, message: '萌宠已经离开，只能重新领养' }
   }
 
-  // 旅行中仍可投喂，其它照顾等回家再做
-  if (pet.traveling && action !== 'feed' && action !== 'medicine') {
-    return { ok: false, message: '旅行中只能投喂或吃药，其它照顾回来再说' }
-  }
-
   var condition = getCondition(pet)
   if (condition === 'major' && action !== 'medicine') {
     return { ok: false, message: '大病中，只能吃药' }
@@ -420,19 +402,10 @@ function applyAction(action) {
     message = '洗香香，干净 +25（今日洗澡剩 ' + pet.quota.bath + ' 次）'
     logText = '给 ' + pet.name + ' 洗了个澡'
   } else if (action === 'play') {
-    if (pet.playCooldownUntil && now < pet.playCooldownUntil) {
-      var left = Math.ceil((pet.playCooldownUntil - now) / 60000)
-      return { ok: false, message: '逗玩冷却中，还需 ' + left + ' 分钟' }
-    }
-    pet.hunger = clamp(pet.hunger - 5, 0, 100)
-    pet.clean = clamp(pet.clean - 5, 0, 100)
-    pet.playsLeft = Math.max(0, pet.playsLeft - 1)
-    message = '玩得好开心，饥饿/干净各 -5（健康也跟着降 5）'
+    pet.hunger = clamp(pet.hunger - 1, 0, 100)
+    pet.clean = clamp(pet.clean - 1, 0, 100)
+    message = '玩得好开心，饥饿/干净各 -1'
     logText = '和 ' + pet.name + ' 玩了一会儿'
-    if (pet.playsLeft === 0) {
-      pet.playCooldownUntil = now + PLAY_COOLDOWN
-      message += '；3 次用完，冷却 15 分钟'
-    }
   } else if (action === 'medicine') {
     // 健康由饥饿/干净派生，吃药把两项补到 25，健康回到 25 脱离大病并留出缓冲
     pet.hunger = Math.max(pet.hunger, MEDICINE_HEAL)
@@ -449,8 +422,8 @@ function applyAction(action) {
   return { ok: true, message: message }
 }
 
-// 出门旅行：离家 2 小时，期间仍可投喂，洗澡/逗玩暂时禁用；
-// 饥饿/干净各 -25，成长 +5；每天次数不限。
+// 出门旅行：离家 2 小时，期间投喂/洗澡/逗玩/吃药照常；
+// 饥饿/干净各 -5，成长 +5；每天次数不限。
 function startTravel() {
   var now = Date.now()
   var pet = read()
@@ -469,8 +442,8 @@ function startTravel() {
   pet.travelCount = (pet.travelCount || 0) + 1
   pet.traveling = true
   pet.travelEndAt = now + TRAVEL_DURATION
-  pet.hunger = clamp(pet.hunger - 25, 0, 100)
-  pet.clean = clamp(pet.clean - 25, 0, 100)
+  pet.hunger = clamp(pet.hunger - 5, 0, 100)
+  pet.clean = clamp(pet.clean - 5, 0, 100)
   var frozen = eggGrowthFrozen(pet)
   if (!frozen) pet.growth = clamp(pet.growth + 5, 0, 100000)
   addLog(pet, '出门旅行啦，2 小时后回来', now)
@@ -581,17 +554,6 @@ function giftPosition(gift, existing, zone) {
     }
   }
   return { x: 50, y: isGround ? 85 : 30 }
-}
-
-function playCooldownMinutes(pet) {
-  if (!pet || !pet.playCooldownUntil) return 0
-  return Math.max(0, Math.ceil((pet.playCooldownUntil - Date.now()) / 60000))
-}
-
-function playRemaining(pet) {
-  if (!pet) return 0
-  if (typeof pet.playsLeft !== 'number') return PLAY_LIMIT
-  return Math.max(0, Math.min(PLAY_LIMIT, pet.playsLeft))
 }
 
 function reset() {
@@ -823,8 +785,6 @@ module.exports = {
   startTravel: startTravel,
   remainingMinutes: remainingMinutes,
   travelRemaining: travelRemaining,
-  playCooldownMinutes: playCooldownMinutes,
-  playRemaining: playRemaining,
   computeHealth: computeHealth,
   getTaskRecord: getTaskRecord,
   completeTask: completeTask,

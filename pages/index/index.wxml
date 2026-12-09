@@ -163,7 +163,7 @@
             <text class="action-name">投喂</text>
             <text class="action-desc">饥饿 +25</text>
           </view>
-          <view class="action-item {{pet.traveling || quota.bath <= 0 ? 'disabled' : ''}}" data-action="bath" bindtap="handleAction">
+          <view class="action-item {{quota.bath <= 0 ? 'disabled' : ''}}" data-action="bath" bindtap="handleAction">
             <view class="action-quota-bubble {{quota.bath <= 0 ? 'empty' : ''}}">
               <text class="action-quota-num">{{quota.bath}}</text>
               <text class="action-quota-unit">次</text>
@@ -172,12 +172,11 @@
             <text class="action-name">洗澡</text>
             <text class="action-desc">干净 +25</text>
           </view>
-          <view class="action-item {{(pet.traveling || playCooldown > 0 || pet.condition !== 'healthy') ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
+          <view class="action-item {{pet.condition !== 'healthy' ? 'disabled' : ''}}" data-action="play" bindtap="handleAction">
             <view class="action-icon yellow"><image src="{{icon.ball}}" mode="aspectFit"></image></view>
             <text class="action-name">逗玩</text>
             <text wx:if="{{pet.condition !== 'healthy'}}" class="action-desc">生病中，不能逗玩</text>
-            <text wx:elif="{{playCooldown > 0}}" class="action-desc">冷却还需 {{playCooldown}} 分钟</text>
-            <text wx:else class="action-desc">各 -5 · 还可玩 {{playRemaining}} 次</text>
+            <text wx:else class="action-desc">饥饿/干净各 -1</text>
           </view>
           <view class="action-item travel-item {{pet.traveling ? 'disabled' : ''}}" data-action="travel" bindtap="handleAction">
             <view class="action-icon purple"><image src="{{icon.bag}}" mode="aspectFit"></image></view>
@@ -192,8 +191,8 @@
           <image class="travel-title-icon" src="{{icon.bag}}" mode="aspectFit"></image>
           <text>正在旅行中</text>
         </view>
-        <view class="travel-text">旅行中仍可投喂（含带回的小动物），洗澡和逗玩暂时禁用，预计 {{travelMinutes}} 分钟后回家。</view>
-        <view class="travel-text">旅行消耗饥饿和干净各 25 点，并增加 5 点成长值。</view>
+        <view class="travel-text">旅行中投喂、洗澡、逗玩照常，预计 {{travelMinutes}} 分钟后回家。</view>
+        <view class="travel-text">旅行消耗饥饿和干净各 5 点，并增加 5 点成长值。</view>
         <view class="travel-text">回家时可能会带回一个小礼物哦～</view>
       </view>
 
