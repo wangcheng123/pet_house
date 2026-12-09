@@ -413,8 +413,8 @@ Page({
     // 舞台更大：幼年就足够醒目，成长继续加大
     var size = Math.min(380, 300 + (pet.stage - 1) * 20)
     // 宠物贴着舞台底部（padding-bottom 56rpx），顶部距底部就是 56 + 尺寸；
-    // 气泡再往上让 12rpx，无论宠物长多大都正好挂在头顶
-    var talkBubbleBottom = 56 + size + 12
+    // 气泡先往上让 12rpx 挂头顶，再下移 30rpx 避开右上角心情角标
+    var talkBubbleBottom = 56 + size + 12 - 30
     // 80 级：蛋进入待孵化状态（只出效果，等点击）
     var eggReady = pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling
     // 小动物展示范围（萌可也走这里，必须同步收缩）：
