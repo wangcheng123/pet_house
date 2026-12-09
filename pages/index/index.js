@@ -109,7 +109,7 @@ var ANIM = {
   bath: { cls: 'anim-shake', icon: ICON.soap, text: '洗香香' },
   medicine: { cls: 'anim-pulse', icon: ICON.med, text: '乖乖吃药' },
   travel: { cls: 'anim-jump', icon: ICON.bag, text: '出发啦' },
-  // 摸头不再走这里：健康时用逗玩动图 + 粒子（showPlayEffect）
+  // 摸头不再走这里：健康时用原地蹦两下动画 + 粒子（showPlayEffect）
   // 健康低于 50 时改成饥饿提示：头上冒星星，摸它会说饿
   hungry: { cls: 'anim-pulse', icon: ICON.food, text: '饿啦，投喂我～' },
   // 生病时摸它：不给「嘿嘿」这种开心气泡，换成求助
@@ -163,6 +163,8 @@ Page({
     showHunger: false,
     playEffect: false,
     playTalk: '',
+    // 摸头气泡挂在宠物头顶：由宠物尺寸算出离舞台底部的距离
+    talkBubbleBottom: 0,
     // 生病态：宠物周围出现扩散 + 浮动的病毒（取代原 sick.gif）
     sickMode: false,
     // 生病时四周的病毒（位置/大小/形态随机，静态不动画）
@@ -342,7 +344,7 @@ Page({
         eggShaking: false, eggHatching: false, eggReady: false,
         moodIcon: '', moodText: '', dead: false,
         giftAnimals: [], activeFeedGiftId: '',
-        playTalk: '', playEffect: false
+        playTalk: '', talkBubbleBottom: 368, playEffect: false
       })
       return
     }
@@ -410,6 +412,9 @@ Page({
     var stageIndex = stageIndexOf(pet.stage)
     // 舞台更大：幼年就足够醒目，成长继续加大
     var size = Math.min(380, 300 + (pet.stage - 1) * 20)
+    // 宠物贴着舞台底部（padding-bottom 56rpx），顶部距底部就是 56 + 尺寸；
+    // 气泡再往上让 12rpx，无论宠物长多大都正好挂在头顶
+    var talkBubbleBottom = 56 + size + 12
     // 80 级：蛋进入待孵化状态（只出效果，等点击）
     var eggReady = pet.stage >= 80 && !pet.eggHatched && !pet.dead && !pet.traveling
     // 小动物展示范围（萌可也走这里，必须同步收缩）：
@@ -464,7 +469,8 @@ Page({
       logs: pet.logs.slice(0, 6).map(function (item, index) {
         return { id: item.time + '_' + index, text: item.text, timeText: formatTime(item.time) }
       }),
-      photoStyle: 'width:' + size + 'rpx;height:' + size + 'rpx;'
+      photoStyle: 'width:' + size + 'rpx;height:' + size + 'rpx;',
+      talkBubbleBottom: talkBubbleBottom
     })
 
   },
@@ -883,7 +889,7 @@ Page({
   },
 
   /**
-   * 点击宠物 = 摸头。健康时播逗玩语音（三句随机）+ 对应文案气泡 + 动图粒子；
+   * 点击宠物 = 摸头。健康时播三句随机语音 + 对应文案气泡 + 弹跳动画和粒子；
    * 饿了/生病仍播提示语音。语音没播完前不再响应点击，防连点打断重播。
    */
   onPetTap: function () {
@@ -903,7 +909,7 @@ Page({
     this.lockVoice()
 
     if (hungry || sick) {
-      // 饿了/生病优先提示，不播逗玩语音
+      // 饿了/生病优先提示，不播摸头语音
       petAudio.play(hungry ? 'hungry' : 'sick', pet.type, done)
       this.setData({ tapIcon: hungry ? ICON.food : ICON.pain })
       if (this.tapTimer) clearTimeout(this.tapTimer)
@@ -916,7 +922,7 @@ Page({
       return
     }
 
-    // 健康：摸头即逗玩，语音与气泡文案一一对应
+    // 健康：摸头播三句随机语音，语音与气泡文案一一对应
     var played = petAudio.playPlay(pet.type, function () {
       that.hidePlayEffect()
       done()

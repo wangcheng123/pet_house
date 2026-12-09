@@ -61,7 +61,7 @@
           <image wx:if="{{showEgg}}" class="pet-egg {{eggReady ? 'pet-egg-ready' : ''}} {{eggShaking ? 'pet-egg-shake' : ''}} {{eggHatching ? 'pet-egg-hatching' : ''}}"
                  catchtap="onEggTap" src="/assets/eggs/egg.png" mode="aspectFit"></image>
           <view wx:if="{{eggReady || eggHatching}}" class="hatch-light {{eggReady ? 'hatch-light-ready' : ''}}"></view>
-          <view wx:if="{{playTalk}}" class="talk-bubble">{{playTalk}}</view>
+          <view wx:if="{{playTalk}}" class="talk-bubble" style="bottom:{{talkBubbleBottom}}rpx;">{{playTalk}}</view>
           <view wx:if="{{tapIcon}}" class="voice-bubble voice-bubble-tap">
             <image class="voice-bubble-icon" src="{{tapIcon}}" mode="aspectFit"></image>
           </view>

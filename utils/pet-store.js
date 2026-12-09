@@ -429,11 +429,6 @@ function applyAction(action) {
   if (action === 'medicine' && condition !== 'major') {
     return { ok: false, message: '没有大病，不需要吃药' }
   }
-  // 生病（小病/大病）时禁用逗玩，避免越玩越虚弱
-  if (action === 'play' && condition !== 'healthy') {
-    return { ok: false, message: '它生病了，先别逗它玩，照顾好它吧' }
-  }
-
   var message = ''
   var logText = ''   // 日志用简洁文案，只记「做了什么」，toast 才带数值
   if (action === 'feed') {
@@ -453,11 +448,6 @@ function applyAction(action) {
     pet.quota.bath -= 1
     message = '洗香香，干净 +25（今日洗澡剩 ' + pet.quota.bath + ' 次）'
     logText = '给 ' + pet.name + ' 洗了个澡'
-  } else if (action === 'play') {
-    pet.hunger = clamp(pet.hunger - 1, 0, 100)
-    pet.clean = clamp(pet.clean - 1, 0, 100)
-    message = '玩得好开心，饥饿/干净各 -1'
-    logText = '和 ' + pet.name + ' 玩了一会儿'
   } else if (action === 'medicine') {
     // 健康由饥饿/干净派生，吃药把两项补到 25，健康回到 25 脱离大病并留出缓冲
     pet.hunger = Math.max(pet.hunger, MEDICINE_HEAL)
@@ -474,7 +464,7 @@ function applyAction(action) {
   return { ok: true, message: message }
 }
 
-// 出门旅行：离家 2 小时，期间投喂/洗澡/逗玩/吃药照常；
+// 出门旅行：离家 2 小时，期间投喂/洗澡/吃药照常；
 // 饥饿/干净各 -5，成长 +5；每天次数不限。
 function startTravel() {
   var now = Date.now()

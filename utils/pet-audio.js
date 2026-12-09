@@ -47,7 +47,7 @@ var SCENES = {
     dog: '/assets/audio/dog_hungry.mp3',
     rabbit: '/assets/audio/cat_hungry.mp3'
   },
-  // 摸头（原「逗玩」按钮已并入摸头）：三句随机轮换（按 type 解析后再抽）
+  // 摸头语音：三句随机轮换（按 type 解析后再抽）
   play: {
     cat: [
       '/assets/audio/cat_play1.mp3',
@@ -77,7 +77,7 @@ var PLAY_LINES = [
 var ctx = null
 var currentSrc = ''
 var onEnded = null
-// 上次播到的逗玩下标，避免连续重复同一句
+// 上次播到的摸头语音下标，避免连续重复同一句
 var lastPlayIndex = -1
 // 上次混音播放的 src，避免连续点击听到同一段
 var lastMixSrc = ''
@@ -237,7 +237,7 @@ function play(scene, type, callback) {
 }
 
 /**
- * 摸头语音（原「逗玩」语音）：随机播一句，并返回对应文案下标（-1 失败）。
+ * 摸头语音：随机播一句，并返回对应文案下标（-1 失败）。
  * @param {string} type cat / dog / rabbit
  * @param {function} callback 播放结束回调
  * @return {{index:number, text:string}}
@@ -274,7 +274,7 @@ function mengkePool() {
 
 /**
  * 从池子里随机抽一段播放。
- * 注意：不动 lastPlayIndex，避免打乱逗玩语音与文案的下标对应。
+ * 注意：不动 lastPlayIndex，避免打乱摸头语音与文案的下标对应。
  * @return {string} 实际播放的 src（空池返回 ''）
  */
 function playPool(pool, callback) {

@@ -608,13 +608,12 @@ page {
   100% { opacity: 0; }
 }
 
-/* 摸头语言气泡（原逗玩）：浮在宠物右上角的圆润小气泡 */
+/* 摸头语言气泡：浮在宠物右上角的圆润小气泡 */
 .talk-bubble {
   position: absolute;
-  /* 让开顶部 hero-top 角标 */
-  top: 96rpx;
-  right: 0;
-  max-width: 360rpx;
+  /* 水平居中挂在宠物头顶；bottom 由 JS 按宠物尺寸算出 */
+  left: 50%;
+  max-width: 520rpx;
   padding: 16rpx 22rpx;
   background: linear-gradient(150deg, #FFF9F5 0%, #FFFFFF 55%);
   color: #E0785C;
@@ -627,15 +626,17 @@ page {
   box-shadow: 0 10rpx 24rpx rgba(230, 150, 120, 0.20);
   z-index: 6;
   pointer-events: none;
-  transform-origin: 20% 100%;
-  animation: talk-pop 1.2s ease-out both;
+  transform-origin: 50% 100%;
+  /* 与语音/粒子同长：2.2 秒完成一次冒出和淡出 */
+  animation: talk-rise 2.2s ease-out both;
 }
 
-/* 小尾巴：指向宠物 */
+/* 小尾巴：居中指向宠物头顶 */
 .talk-bubble::after {
   content: '';
   position: absolute;
-  left: 38rpx;
+  left: 50%;
+  margin-left: -10rpx;
   bottom: -8rpx;
   width: 20rpx;
   height: 20rpx;
@@ -644,12 +645,12 @@ page {
   transform: rotate(45deg);
 }
 
-@keyframes talk-pop {
-  0% { opacity: 0; transform: translateY(20rpx) scale(0.7); }
-  18% { opacity: 1; transform: translateY(0) scale(1.06); }
-  30% { transform: scale(1); }
-  80% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: translateY(-18rpx) scale(0.96); }
+/* 冒泡式淡入淡出：从宠物头顶浮起，轻轻上飘后化开 */
+@keyframes talk-rise {
+  0%   { opacity: 0; transform: translate(-50%, 22rpx) scale(0.92); }
+  18%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  70%  { opacity: 1; transform: translate(-50%, -8rpx) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -30rpx) scale(0.96); }
 }
 
 /* 语音反馈气泡：欢迎 / 摸头 / 任务完成 */
