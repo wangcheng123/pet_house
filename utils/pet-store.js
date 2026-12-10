@@ -259,19 +259,23 @@ function addLog(pet, text, now) {
   if (pet.logs.length > 20) pet.logs = pet.logs.slice(0, 20)
 }
 
+/** 取某个时间所在自然日的 00:00（本地时区，与 todayKey 一致） */
+function dayStart(now) {
+  var d = new Date(now || Date.now())
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
 /**
- * 按结算周期记录打卡：key 是该周期起点的 lastDailyAt 时间戳。
- * 每次投喂/洗澡都记到「当前所属周期」，补算多天时每个周期都能读到自己的次数。
+ * 按自然日记录打卡：key 是当天 00:00 的时间戳。
+ * 每次投喂/洗澡都记到当天，次日 00:00 结算时读对应那天的记录。
  */
-function checkinKey(pet, time) {
-  var base = typeof pet.lastDailyAt === 'number' ? pet.lastDailyAt : time
-  var n = Math.floor((time - base) / DAY)
-  if (n < 0) n = 0
-  return String(base + n * DAY)
+function checkinKey(time) {
+  return String(dayStart(time))
 }
 function recordCheckin(pet, kind, time) {
   if (!pet.checkinLog || typeof pet.checkinLog !== 'object') pet.checkinLog = {}
-  var key = checkinKey(pet, time)
+  var key = checkinKey(time)
   var row = pet.checkinLog[key]
   if (!row) { row = { feed: 0, bath: 0 }; pet.checkinLog[key] = row }
   row[kind] = (row[kind] || 0) + 1
@@ -301,7 +305,7 @@ function getCondition(pet) {
   return 'healthy'
 }
 
-// 按真实流逝时间结算（每满 24 小时一次）：
+// 按自然日结算（每天 00:00）：
 // - 打卡（投喂≥1 且洗澡≥1）：当天总补充 >50 扣 50，否则固定扣 25；
 // - 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死；
 // - 成长 +85；满 100 成长升一个阶段。
@@ -367,10 +371,14 @@ function sync(pet, now) {
     changed = true
   }
 
-  // 每天固定结算：打卡按补充>50扣50/否则扣25；没打卡按 25%->50%->清零 加速死亡；成长 +85
+  // 每天 00:00 结算：打卡按补充>50扣50/否则扣25；没打卡按 25%->50%->清零 加速死亡；成长 +85
   if (typeof pet.lastDailyAt !== 'number') {
-    // 旧存档升级：从当前时间起按“天”重新起算，旧的按小时衰减不再补扣
-    pet.lastDailyAt = time
+    // 旧存档缺字段：从今天 00:00 起算，不补扣历史
+    pet.lastDailyAt = dayStart(time)
+    changed = true
+  } else if (pet.lastDailyAt !== dayStart(pet.lastDailyAt)) {
+    // 旧格式是滚动 24h 的任意时刻，对齐到当天 00:00（不补扣，只挪基准）
+    pet.lastDailyAt = dayStart(pet.lastDailyAt)
     changed = true
   }
   if (!pet.dead) {
@@ -518,7 +526,7 @@ function create(name, type) {
     gifts: [],
     giftDate: null,
     createdAt: now,
-    lastDailyAt: now,
+    lastDailyAt: dayStart(now),
     lastTickAt: now,
     lastGrowthAt: now,
     // 每日任务完成记录：{ date: 'YYYY-MM-DD', done: { taskId: 1 } }
