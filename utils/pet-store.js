@@ -2,6 +2,9 @@
 // 萌宠养成本地数据层：时间衰减、成长、小病/大病、照顾动作与旅行
 
 var STORAGE_KEY = 'pet_game_v1'
+// 【已下线】80 级调试按钮的存档快照：按钮已移除，只在读取时做一次自动还原，
+// 让还停在调试态的旧存档回到调试前的样子
+var DEBUG_BACKUP_KEY = 'pet_game_v1_debug_backup'
 var HOUR = 60 * 60 * 1000
 var DAY = 24 * HOUR
 var TRAVEL_DURATION = 2 * HOUR
@@ -159,6 +162,8 @@ function clamp(value, min, max) {
 
 function read() {
   try {
+    // 调试按钮下线后的收尾：还停在 80 级调试态的旧存档自动还原
+    restoreDebugSnapshot()
     var pet = wx.getStorageSync(STORAGE_KEY) || null
     // 老存档迁移：萌可旧编号名 → 真实名字（礼物 + 历史日志），与礼物位置纠错一起落盘
     var namesMigrated = migrateMengkeNames(pet)
@@ -250,6 +255,30 @@ function save(pet) {
     // 存储不可用时保持内存状态，不影响本次交互
   }
   return pet
+}
+
+/** 清空调试快照：重新领养/重置存档后不再还原旧调试态 */
+function clearDebugBackup() {
+  try {
+    wx.removeStorageSync(DEBUG_BACKUP_KEY)
+  } catch (error) {
+    // 存储不可用时忽略，不影响正常存档
+  }
+}
+
+/**
+ * 调试按钮已下线：若存档还停在 80 级调试态（快照存在），
+ * 自动还原成点击调试按钮前的存档，等价于原来的「退出80级」。
+ */
+function restoreDebugSnapshot() {
+  try {
+    var backup = wx.getStorageSync(DEBUG_BACKUP_KEY)
+    if (!backup) return
+    wx.setStorageSync(STORAGE_KEY, backup)
+    wx.removeStorageSync(DEBUG_BACKUP_KEY)
+  } catch (error) {
+    // 还原失败保持现状，不影响正常游戏
+  }
 }
 
 function addLog(pet, text, now) {
@@ -550,6 +579,8 @@ function create(name, type) {
   pet.quotaDate = todayKey(now)
   pet.travelDate = todayKey(now)
   pet.giftDate = todayKey(now)
+  // 新宠物不再属于旧的调试快照
+  clearDebugBackup()
   return save(pet)
 }
 
@@ -679,7 +710,10 @@ function mengkeAllSeen(pet) {
  * 本次旅行是否触发萌可：
  * - 6 只都出现过：永不再出
  * - 2 天冷却期内：不出，且这次旅行不计入「连续未出次数」
- * - 冷却结束后：连续 6 次旅行未出 或 满 3 天未出 → 必出
+ * - 天数保底（与旅行次数无关，时间到了下次旅行必出）：
+ *   · 出过一只：距上次满 2 天冷却 + 3 天空闲（即第 6 天起）必出
+ *   · 从没出过：领养满 3 天还没出过，必出（不再纯看脸）
+ * - 连续 6 次旅行未出：必出
  * - 否则 10% 概率
  */
 function shouldSpawnMengke(pet, now) {
@@ -693,7 +727,16 @@ function shouldSpawnMengke(pet, now) {
 
   // miss 是「此前已连续未出次数」，这次是第 miss+1 次；第 6 次就该必出
   var miss = pet.mengkeMissTrips || 0
-  var daysUp = !!lastAt && now >= cooldownEnd + MENGKE_IDLE_DAYS * DAY
+  // 天数保底基线：出过 → 上次出现时间（含 2 天冷却）；没出过 → 领养时间
+  var pityBase, pityDays
+  if (lastAt) {
+    pityBase = lastAt
+    pityDays = (MENGKE_COOLDOWN_DAYS + MENGKE_IDLE_DAYS) * DAY
+  } else {
+    pityBase = pet.createdAt || 0
+    pityDays = MENGKE_IDLE_DAYS * DAY
+  }
+  var daysUp = pityBase > 0 && now >= pityBase + pityDays
   if (miss >= MENGKE_TRIES_LIMIT - 1 || daysUp || Math.random() < MENGKE_CHANCE) {
     return { spawn: true, countMiss: false }
   }
@@ -817,6 +860,7 @@ function reset() {
   } catch (error) {
     // 忽略存储清理异常
   }
+  clearDebugBackup()
 }
 
 // 任务完成记录按天存，跨天自动重置

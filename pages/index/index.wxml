@@ -107,15 +107,15 @@
         <view class="pet-sub">{{pet.typeName}} · 已陪伴 {{pet.days}} 天</view>
 
         <view class="hero-links">
-          <view class="hero-link hero-link-voice" bindtap="onPlayVoice">
+          <view class="hero-link hero-link-voice">
             <image class="hero-link-icon" src="{{icon.paw}}" mode="aspectFit"></image>
             <text>听它说话</text>
           </view>
-          <view class="hero-link" bindtap="onGoGallery">
+          <view class="hero-link">
             <image class="hero-link-icon" src="{{icon.seed}}" mode="aspectFit"></image>
             <text>成长图鉴</text>
           </view>
-          <view class="hero-link" bindtap="onGoGuide">
+          <view class="hero-link" bindtap="onOpenGuide">
             <image class="hero-link-icon" src="{{icon.thought}}" mode="aspectFit"></image>
             <text>玩法说明</text>
           </view>
@@ -197,7 +197,7 @@
       <view class="card growth-card">
         <view class="section-title inner">成长值</view>
         <view class="growth-row">
-          <text class="growth-num">{{pet.growth}}</text>
+          <text class="growth-num">{{growthCurrent}}</text>
           <text class="growth-unit">/ 100 长大一点</text>
         </view>
         <view class="bar-bg tall"><view class="bar-fill green" style="width:{{growthProgress}}%"></view></view>
@@ -266,6 +266,41 @@
             <view class="task-panel-btn cancel" catchtap="onCloseTaskPanel">取消</view>
             <view class="task-panel-btn confirm" catchtap="onConfirmAddTask">确定添加</view>
           </view>
+        </view>
+      </view>
+
+      <!-- 玩法说明弹框：点遮罩关闭；弹框内 catchtap 拦冒泡 -->
+      <view wx:if="{{showGuide}}" class="guide-mask" bindtap="onCloseGuide">
+        <view class="guide-panel" catchtap="noop">
+          <view class="guide-head">
+            <image class="guide-head-icon" src="{{icon.thought}}" mode="aspectFit"></image>
+            <view class="guide-head-text">
+              <view class="guide-title">玩法说明</view>
+              <view class="guide-subtitle">和萌宠开心过日子</view>
+            </view>
+          </view>
+          <scroll-view class="guide-body" scroll-y>
+            <view class="guide-group">
+              <view class="guide-group-title">每天 00:00 结算</view>
+              <view class="guide-line">· 饥饿、干净各 -{{rule.hunger}}，成长 +{{rule.growth}}</view>
+              <view class="guide-line">· 每 100 成长升 1 级，10 级背书包、20 级成年</view>
+              <view class="guide-line">· 健康 = 平均值，低于 50 小病、20 大病，归零就会离开</view>
+            </view>
+            <view class="guide-group">
+              <view class="guide-group-title">每日打卡</view>
+              <view class="guide-line">· 当天投喂 ≥1 次且洗澡 ≥1 次就算打卡</view>
+              <view class="guide-line">· 打卡：补得少扣 25，补得多扣 50，不会饿坏</view>
+              <view class="guide-line">· 没打卡：第 1 天扣 25%、第 2 天扣 50%，第 3 天离开</view>
+            </view>
+            <view class="guide-group">
+              <view class="guide-group-title">照顾与陪伴</view>
+              <view class="guide-line">· 投喂 +25 饥饿、洗澡 +25 干净，次数靠完成任务获得</view>
+              <view class="guide-line">· 摸头随机说一句话，饿了或生病会小声求助</view>
+              <view class="guide-line">· 旅行每次 -5 饥饿/干净、成长 +10，2 小时后回家</view>
+              <view class="guide-line">· 旅行可能带回礼物，普通礼物每天清零，萌可永久收藏</view>
+            </view>
+          </scroll-view>
+          <view class="guide-close" catchtap="onCloseGuide">知道啦</view>
         </view>
       </view>
 

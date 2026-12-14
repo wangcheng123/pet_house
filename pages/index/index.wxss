@@ -1380,6 +1380,105 @@ page {
   color: #FFFFFF;
 }
 
+/* 玩法说明弹框 */
+.guide-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(60, 45, 35, 0.5);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 48rpx;
+}
+
+.guide-panel {
+  width: 100%;
+  max-height: 76vh;
+  background: #FFFDF9;
+  border-radius: 32rpx;
+  overflow: hidden;
+  box-shadow: 0 16rpx 60rpx rgba(74, 59, 50, 0.2);
+  display: flex;
+  flex-direction: column;
+}
+
+.guide-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 32rpx 32rpx 26rpx;
+  background: linear-gradient(135deg, #FFD9C4 0%, #FFE9D6 100%);
+}
+
+.guide-head-icon {
+  width: 72rpx;
+  height: 72rpx;
+  margin-right: 20rpx;
+}
+
+.guide-head-text {
+  flex: 1;
+}
+
+.guide-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #6B4A38;
+}
+
+.guide-subtitle {
+  font-size: 22rpx;
+  color: #A9846B;
+  margin-top: 6rpx;
+}
+
+.guide-body {
+  padding: 8rpx 32rpx 12rpx;
+  max-height: 52vh;
+}
+
+.guide-group {
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #F4EDE7;
+}
+
+.guide-group:last-child {
+  border-bottom: none;
+}
+
+.guide-group-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #8C5A3C;
+  margin-bottom: 12rpx;
+  padding-left: 18rpx;
+  border-left: 6rpx solid #F5A98F;
+  line-height: 1.3;
+}
+
+.guide-line {
+  font-size: 25rpx;
+  color: #7A6254;
+  line-height: 1.75;
+  margin-top: 4rpx;
+}
+
+.guide-close {
+  margin: 16rpx 32rpx 30rpx;
+  height: 84rpx;
+  line-height: 84rpx;
+  text-align: center;
+  border-radius: 42rpx;
+  background: #F5A98F;
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
 /* 动作按钮的次数用完提示 */
 .action-desc-off {
   color: #C45555;
@@ -1567,6 +1666,8 @@ page {
 .dead-mode .hero-link,
 .dead-mode .task-panel-mask,
 .dead-mode .task-panel,
+.dead-mode .guide-mask,
+.dead-mode .guide-panel,
 .dead-mode .play-effect {
   pointer-events: none;
 }

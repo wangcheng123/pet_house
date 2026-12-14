@@ -200,7 +200,8 @@ Page({
     },
     showTaskPanel: false,
     newTaskName: '',
-    newTaskReward: 'feed'
+    newTaskReward: 'feed',
+    showGuide: false
   },
 
   onShow: function () {
@@ -444,10 +445,13 @@ Page({
       stats: stats,
       warnings: warnings,
       growthProgress: pet.growth % 100,
+      // 卡片只显示当前等级内的成长值（0-99），满 100 进位后从 00 重新算
+      growthCurrent: ('0' + (pet.growth % 100)).slice(-2),
       travelMinutes: store.remainingMinutes(pet),
       dead: !!pet.dead,
-      // 死亡瞬间收起可能还开着的任务面板
+      // 死亡瞬间收起可能还开着的面板
       showTaskPanel: !pet.dead && this.data.showTaskPanel,
+      showGuide: !pet.dead && this.data.showGuide,
       showMedicine: condition === 'major' && !pet.dead,
       emotionIcon: emotionIcon,
       stateAnimClass: pet.dead ? '' : stateAnimClass,
@@ -817,9 +821,14 @@ Page({
     }
     this.lockVoice()
 
-    // 80 级待孵化：全动物是来告别的，点一下有语音，但不能投喂、不出气泡
+    // 80 级待孵化：全动物是来告别的，点一下有语音，但不能投喂、不出气泡。
+    // 萌可走专属随机池（只放萌可录音，不带求喂/吃饱），普通动物仍是固定那一句。
     if (this.data.eggReady) {
-      petAudio.playFile('/assets/audio/qiumi.mp3', done)
+      if (store.MENGKE_ID_SET[id]) {
+        petAudio.playMengke([], done)
+      } else {
+        petAudio.playFile('/assets/audio/qiumi.mp3', done)
+      }
       this.setData({ activeFeedGiftId: '' })
       return
     }
@@ -953,21 +962,20 @@ Page({
   },
 
   onPlayVoice: function () {
-    if (this.blockIfDead()) return
-    var pet = this.data.pet
-    if (!pet) return
-    petAudio.playHello(pet.type)
-    this.playAnim(ANIM.feed)
+    // 招呼语音已并入摸头，入口保留但不再单独播放
   },
 
   onGoGallery: function () {
-    if (this.blockIfDead()) return
-    wx.navigateTo({ url: '/pkgGallery/pages/gallery/gallery' })
+    // 成长图鉴入口保留，暂不响应点击
   },
 
-  onGoGuide: function () {
+  onOpenGuide: function () {
     if (this.blockIfDead()) return
-    wx.navigateTo({ url: '/pkgGallery/pages/guide/guide' })
+    this.setData({ showGuide: true })
+  },
+
+  onCloseGuide: function () {
+    this.setData({ showGuide: false })
   },
 
   /** 点击蛋：80 级待孵化时点击孵化消失；普通状态点一下晃动 + 播放生日语音 */

@@ -35,7 +35,7 @@ var SCENES = {
     dog: '/assets/audio/dog_sick.mp3',
     rabbit: '/assets/audio/cat_sick.mp3'
   },
-  // 招呼语音（点击「听它说话」）
+  // 招呼语音（已并入摸头随机池，保留场景供其它页面调用）
   hello: {
     cat: '/assets/audio/cat_welcome.mp3',
     dog: '/assets/audio/dog_hello.mp3',
@@ -47,31 +47,35 @@ var SCENES = {
     dog: '/assets/audio/dog_hungry.mp3',
     rabbit: '/assets/audio/cat_hungry.mp3'
   },
-  // 摸头语音：三句随机轮换（按 type 解析后再抽）
+  // 摸头语音：三句摸头 + 一句招呼，随机轮换（按 type 解析后再抽）
   play: {
     cat: [
       '/assets/audio/cat_play1.mp3',
       '/assets/audio/cat_play2.mp3',
-      '/assets/audio/cat_play3.mp3'
+      '/assets/audio/cat_play3.mp3',
+      '/assets/audio/cat_welcome.mp3'
     ],
     dog: [
       '/assets/audio/dog_play1.mp3',
       '/assets/audio/dog_play2.mp3',
-      '/assets/audio/dog_play3.mp3'
+      '/assets/audio/dog_play3.mp3',
+      '/assets/audio/dog_hello.mp3'
     ],
     rabbit: [
       '/assets/audio/cat_play1.mp3',
       '/assets/audio/cat_play2.mp3',
-      '/assets/audio/cat_play3.mp3'
+      '/assets/audio/cat_play3.mp3',
+      '/assets/audio/cat_welcome.mp3'
     ]
   }
 }
 
-// 摸头三句文案（与音频一一对应，供界面气泡展示）
+// 摸头四句文案（与音频一一对应，供界面气泡展示；第 4 句是招呼语音）
 var PLAY_LINES = [
   '亲亲，啵一个！',
   '今天也要喜欢我哦！',
-  '我是不是最可爱？'
+  '我是不是最可爱？',
+  '你好呀，快来陪我玩！'
 ]
 
 var ctx = null
