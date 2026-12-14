@@ -335,7 +335,7 @@ function getCondition(pet) {
 }
 
 // 按自然日结算（每天 00:00）：
-// - 打卡（投喂≥1 且洗澡≥1）：当天总补充 >50 扣 50，否则固定扣 25；
+// - 打卡（投喂≥1 且洗澡≥1）：饥饿/干净各固定扣 25（做几次都只扣一份），健康不变；
 // - 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死；
 // - 成长 +85；满 100 成长升一个阶段。
 function sync(pet, now) {
@@ -424,11 +424,12 @@ function sync(pet, now) {
         var checkedIn = feedCount > 0 && bathCount > 0
 
         if (checkedIn) {
-          // 打卡：各扣各的——投喂几次扣几次×25 的饥饿，洗澡几次扣几次×25 的干净，
-          // 单边最多扣 50（即当天最多按 2 次计），健康保持不变
+          // 打卡：当天各固定扣 25 饥饿/干净（投喂/洗澡做几次都只扣一份）。
+          // 每次动作 +25、扣减封顶 25，扣减与补充对冲，打卡日基本净持平，
+          // 不会再出现「打了卡反而被扣死」的情况
           pet.missDays = 0
-          pet.hunger = clamp(pet.hunger - Math.min(feedCount * 25, 50), 0, 100)
-          pet.clean = clamp(pet.clean - Math.min(bathCount * 25, 50), 0, 100)
+          pet.hunger = clamp(pet.hunger - 25, 0, 100)
+          pet.clean = clamp(pet.clean - 25, 0, 100)
         } else {
           // 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死
           pet.missDays = (pet.missDays || 0) + 1
