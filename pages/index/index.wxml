@@ -289,7 +289,7 @@
             <view class="guide-group">
               <view class="guide-group-title">每日打卡</view>
               <view class="guide-line">· 当天投喂 ≥1 次且洗澡 ≥1 次就算打卡</view>
-              <view class="guide-line">· 打卡：补得少扣 25，补得多扣 50，不会饿坏</view>
+              <view class="guide-line">· 打卡只扣当天打卡对应的值：投几次扣几份饥饿、洗几次扣几份干净（单边最多扣 50），健康不变</view>
               <view class="guide-line">· 没打卡：第 1 天扣 25%、第 2 天扣 50%，第 3 天离开</view>
             </view>
             <view class="guide-group">

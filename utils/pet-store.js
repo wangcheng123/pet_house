@@ -400,7 +400,7 @@ function sync(pet, now) {
     changed = true
   }
 
-  // 每天 00:00 结算：打卡按补充>50扣50/否则扣25；没打卡按 25%->50%->清零 加速死亡；成长 +85
+  // 每天 00:00 结算：打卡按各自次数扣饥饿/干净；没打卡按 25%->50%->清零 加速死亡；成长 +85
   if (typeof pet.lastDailyAt !== 'number') {
     // 旧存档缺字段：从今天 00:00 起算，不补扣历史
     pet.lastDailyAt = dayStart(time)
@@ -424,12 +424,11 @@ function sync(pet, now) {
         var checkedIn = feedCount > 0 && bathCount > 0
 
         if (checkedIn) {
-          // 打卡：按当天总补充值决定扣减，超过 50 扣 50，否则固定扣 25
-          var supplement = (feedCount + bathCount) * 25
-          var cost = supplement > 50 ? 50 : 25
+          // 打卡：各扣各的——投喂几次扣几次×25 的饥饿，洗澡几次扣几次×25 的干净，
+          // 单边最多扣 50（即当天最多按 2 次计），健康保持不变
           pet.missDays = 0
-          pet.hunger = clamp(pet.hunger - cost, 0, 100)
-          pet.clean = clamp(pet.clean - cost, 0, 100)
+          pet.hunger = clamp(pet.hunger - Math.min(feedCount * 25, 50), 0, 100)
+          pet.clean = clamp(pet.clean - Math.min(bathCount * 25, 50), 0, 100)
         } else {
           // 没打卡：加速死亡 25% -> 50% -> 清零，连续 2 天没打卡第 3 天死
           pet.missDays = (pet.missDays || 0) + 1
@@ -707,12 +706,12 @@ function mengkeAllSeen(pet) {
 }
 
 /**
- * 本次旅行是否触发萌可：
+ * 本次旅行是否触发萌可（天数全部按凌晨/自然日计算）：
  * - 6 只都出现过：永不再出
  * - 2 天冷却期内：不出，且这次旅行不计入「连续未出次数」
  * - 天数保底（与旅行次数无关，时间到了下次旅行必出）：
- *   · 出过一只：距上次满 2 天冷却 + 3 天空闲（即第 6 天起）必出
- *   · 从没出过：领养满 3 天还没出过，必出（不再纯看脸）
+ *   · 出过一只：出萌可那天算第 1 天，第 6 天 00:00 起必出
+ *   · 从没出过：领养那天算第 1 天，第 4 天 00:00 起必出（不再纯看脸）
  * - 连续 6 次旅行未出：必出
  * - 否则 10% 概率
  */
@@ -720,20 +719,22 @@ function shouldSpawnMengke(pet, now) {
   if (!pet || mengkeAllSeen(pet)) return { spawn: false, countMiss: false }
 
   var lastAt = pet.mengkeLastAt || 0
-  var cooldownEnd = lastAt + MENGKE_COOLDOWN_DAYS * DAY
+  // 按凌晨计算：出萌可那天 00:00 为基准
+  var lastDay = lastAt ? dayStart(lastAt) : 0
+  var cooldownEnd = lastDay + MENGKE_COOLDOWN_DAYS * DAY
 
   // 冷却期内：一律不出，也不累计未出次数
   if (lastAt && now < cooldownEnd) return { spawn: false, countMiss: false }
 
   // miss 是「此前已连续未出次数」，这次是第 miss+1 次；第 6 次就该必出
   var miss = pet.mengkeMissTrips || 0
-  // 天数保底基线：出过 → 上次出现时间（含 2 天冷却）；没出过 → 领养时间
+  // 天数保底基线：出过 → 出萌可那天 00:00（含 2 天冷却）；没出过 → 领养那天 00:00
   var pityBase, pityDays
   if (lastAt) {
-    pityBase = lastAt
+    pityBase = lastDay
     pityDays = (MENGKE_COOLDOWN_DAYS + MENGKE_IDLE_DAYS) * DAY
   } else {
-    pityBase = pet.createdAt || 0
+    pityBase = pet.createdAt ? dayStart(pet.createdAt) : 0
     pityDays = MENGKE_IDLE_DAYS * DAY
   }
   var daysUp = pityBase > 0 && now >= pityBase + pityDays

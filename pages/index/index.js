@@ -437,6 +437,9 @@ Page({
       germs = randomGerms(this.stageW, this.stageH)
     }
 
+    // 卡片只显示当前等级内的成长值（0-99），满 100 进位后从 0 重新算；
+    // 余数为 0 时显示单个「0」，1-9 补零成两位（如 05）
+    var growthRemainder = pet.growth % 100
     this.setData({
       pet: viewPet,
       moodIcon: moodIcon,
@@ -444,9 +447,8 @@ Page({
       stageName: STAGE_NAMES[stageIndex],
       stats: stats,
       warnings: warnings,
-      growthProgress: pet.growth % 100,
-      // 卡片只显示当前等级内的成长值（0-99），满 100 进位后从 00 重新算
-      growthCurrent: ('0' + (pet.growth % 100)).slice(-2),
+      growthProgress: growthRemainder,
+      growthCurrent: growthRemainder === 0 ? '0' : ('0' + growthRemainder).slice(-2),
       travelMinutes: store.remainingMinutes(pet),
       dead: !!pet.dead,
       // 死亡瞬间收起可能还开着的面板
